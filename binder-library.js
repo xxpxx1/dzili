@@ -1,4 +1,4 @@
-import { runSafeOCR } from "./binder-ocr.js?v=47";
+import { runSafeOCR } from "./binder-ocr.js?v=48";
 const DB_NAME = "dzili_binder_v2";
 const DB_VERSION = 1;
 const STORE = "notes";
@@ -46,7 +46,8 @@ async function loadNotes() {
             body: cleanText(x.body, 15000),
             ocr: cleanText(x.ocr, 10000),
             favorite: Boolean(x.favorite),
-            hasImage: Boolean(x.hasImage),
+            hasImage: Boolean(x.hasImage || (typeof x.imageData === "string" && x.imageData.startsWith("data:image/"))),
+            imageData: typeof x.imageData === "string" && x.imageData.startsWith("data:image/") ? x.imageData : "",
             updatedAt: cleanText(x.updatedAt, 30) || new Date().toISOString().slice(0, 10)
           }))
           .sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.updatedAt.localeCompare(a.updatedAt));
@@ -217,6 +218,26 @@ export function exportNoteToPDF(note) {
 
   doc.body.append(meta, h1, bodyPre);
 
+  let imgReady = Promise.resolve();
+  if (note.imageData) {
+    const imgWrap = doc.createElement("div");
+    imgWrap.className = "ocr-box";
+    const imgLabel = doc.createElement("div");
+    imgLabel.className = "meta";
+    imgLabel.textContent = "Lampiran Foto Catatan";
+    const imgEl = doc.createElement("img");
+    imgEl.alt = note.title || "Foto Catatan";
+    imgEl.style.cssText = "max-width:100%;max-height:70vh;object-fit:contain;border-radius:10px;margin-top:8px;display:block";
+    imgReady = new Promise((resolve) => {
+      imgEl.onload = resolve;
+      imgEl.onerror = resolve;
+      setTimeout(resolve, 4000);
+    });
+    imgEl.src = note.imageData;
+    imgWrap.append(imgLabel, imgEl);
+    doc.body.appendChild(imgWrap);
+  }
+
   if (note.ocr) {
     const ocrWrap = doc.createElement("div");
     ocrWrap.className = "ocr-box";
@@ -230,7 +251,7 @@ export function exportNoteToPDF(note) {
   }
 
   win.focus();
-  win.print();
+  imgReady.then(() => win.print());
 }
 
 export function mountBinderLibrary(hostEl) {
