@@ -55,3 +55,28 @@
   gap: 1px;
   text-align: left;
 }
+
+/* === Mode catatan layar penuh (editor Binder) === */
+.dzili-bdr-form:not([hidden]) {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 9000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  border: 0;
+  border-radius: 0;
+  background: #fff5f8;
+  box-sizing: border-box;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.dzili-bdr-form:not([hidden]) > * { flex-shrink: 0; }
+.dzili-bdr-form:not([hidden]) textarea:first-of-type {
+  flex: 1 0 45vh;
+  flex-basis: 45dvh;
+  resize: none;
+}
+body:has(.dzili-bdr-form:not([hidden])) { overflow: hidden; }
