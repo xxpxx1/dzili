@@ -1,4 +1,4 @@
-import { runSafeOCR } from "./binder-ocr.js?v=49";
+import { runSafeOCR } from "./binder-ocr.js?v=50";
 const DB_NAME = "dzili_binder_v2";
 const DB_VERSION = 1;
 const STORE = "notes";
@@ -658,6 +658,69 @@ export function mountBinderLibrary(hostEl) {
   }
 
   hostEl.append(topBar, folderShelf, editor, listEl);
+
+  // === Mode catatan layar penuh (editor Binder) ===
+  (() => {
+    if (!document.getElementById("dzili-bdr-fullscreen-style")) {
+      const st = document.createElement("style");
+      st.id = "dzili-bdr-fullscreen-style";
+      st.textContent = [
+        "body.dzili-bdr-writing{overflow:hidden!important}",
+        ".dzili-bdr-form:not([hidden]){position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:auto!important;max-width:none!important;height:auto!important;margin:0!important;z-index:99999!important;display:flex!important;flex-direction:column!important;gap:8px!important;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px calc(env(safe-area-inset-bottom,0px) + 12px)!important;border:0!important;border-radius:0!important;background:#fff5f8!important;box-sizing:border-box!important;overflow-y:auto!important;overscroll-behavior:contain}",
+        ".dzili-bdr-form:not([hidden])>*{flex-shrink:0!important;margin-top:0!important;margin-bottom:0!important}",
+        ".dzili-bdr-form:not([hidden])>textarea:first-of-type{flex:1 1 0%!important;min-height:200px!important;height:auto!important;resize:none!important}",
+        ".dzili-bdr-form:not([hidden])>textarea:last-of-type{flex:0 0 auto!important;min-height:56px!important;max-height:90px!important}",
+        ".dzili-bdr-actions{display:flex;gap:8px}",
+        ".dzili-bdr-actions>button{flex:1 1 0;margin:0!important;width:auto!important}",
+        ".dzili-bdr-actions>button:first-child{flex:2 1 0}"
+      ].join("\n");
+      document.head.appendChild(st);
+    }
+
+    const direct = Array.from(editor.children).filter((c) => c.tagName === "BUTTON");
+    if (direct.length === 2) {
+      const bar = document.createElement("div");
+      bar.className = "dzili-bdr-actions";
+      editor.insertBefore(bar, direct[0]);
+      bar.append(direct[0], direct[1]);
+    }
+
+    const holder = document.createComment("dzili-bdr-editor");
+    editor.after(holder);
+    const vv = window.visualViewport;
+
+    const fit = () => {
+      if (editor.hidden) return;
+      const h = vv ? vv.height : window.innerHeight;
+      const t = vv ? vv.offsetTop : 0;
+      editor.style.setProperty("top", t + "px", "important");
+      editor.style.setProperty("height", h + "px", "important");
+      editor.style.setProperty("bottom", "auto", "important");
+    };
+
+    const sync = () => {
+      if (editor.hidden) {
+        document.body.classList.remove("dzili-bdr-writing");
+        ["top", "height", "bottom"].forEach((k) => editor.style.removeProperty(k));
+        if (holder.parentNode && editor.parentNode !== holder.parentNode) {
+          holder.parentNode.insertBefore(editor, holder);
+        }
+        return;
+      }
+      const active = document.activeElement;
+      if (editor.parentNode !== document.body) document.body.appendChild(editor);
+      document.body.classList.add("dzili-bdr-writing");
+      fit();
+      if (active && active !== document.body && editor.contains(active)) active.focus();
+    };
+
+    new MutationObserver(sync).observe(editor, { attributes: true, attributeFilter: ["hidden"] });
+    if (vv) {
+      vv.addEventListener("resize", fit);
+      vv.addEventListener("scroll", fit);
+    }
+    sync();
+  })();
   loadNotes().then((loaded) => {
     notes = loaded;
     render();
