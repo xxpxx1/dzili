@@ -1,6 +1,6 @@
 import { mountScheduleDashboard } from "./jadwal-dashboard.js";
 import { mountTaskProductivity } from "./tugas-produktivitas.js";
-import { mountBinderLibrary } from "./binder-library.js?v=51";
+import { mountBinderLibrary } from "./binder-library.js?v=52";
 import { mountFocusProductivity } from "./fokus-produktivitas.js";
 import { mountAcademicSemester } from "./akademik-semester.js";
 import { createScientificCalculatorModal } from "./kalkulator-ilmiah.js";
@@ -138,6 +138,76 @@ export function mountDziliWorkspace(rootEl, options = {}) {
     return btn;
   });
 
+  // === Micro interaction navigasi bawah ===
+  if (!document.getElementById("dzili-nav-fx-style")) {
+    const navStyle = document.createElement("style");
+    navStyle.id = "dzili-nav-fx-style";
+    navStyle.textContent = [
+      ".dzili-bottom-nav .dzili-nav-btn{position:relative;z-index:1;overflow:hidden;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:color .28s ease,transform .22s cubic-bezier(.34,1.56,.64,1)}",
+      ".dzili-bottom-nav .dzili-nav-btn:active{transform:scale(.9)}",
+      ".dzili-bottom-nav.has-pill .dzili-nav-btn.is-active{background:transparent}",
+      ".dzili-nav-pill{position:absolute;top:0;left:0;width:0;height:0;border-radius:14px;background:#ffe2eb;z-index:0;pointer-events:none;opacity:0;will-change:transform;transition:transform .42s cubic-bezier(.34,1.45,.64,1),width .42s cubic-bezier(.34,1.45,.64,1),opacity .2s ease}",
+      ".dzili-nav-btn.dzili-pop{animation:dzili-nav-pop .46s cubic-bezier(.34,1.56,.64,1)}",
+      "@keyframes dzili-nav-pop{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-3px) scale(1.1)}70%{transform:translateY(0) scale(.97)}100%{transform:translateY(0) scale(1)}}",
+      ".dzili-nav-ripple{position:absolute;border-radius:50%;background:rgba(236,58,104,.22);transform:scale(0);pointer-events:none;animation:dzili-nav-ripple .55s ease-out forwards}",
+      "@keyframes dzili-nav-ripple{to{transform:scale(1);opacity:0}}",
+      "@media (prefers-reduced-motion:reduce){.dzili-nav-pill,.dzili-bottom-nav .dzili-nav-btn{transition:none!important;animation:none!important}.dzili-nav-btn.dzili-pop{animation:none!important}.dzili-nav-ripple{display:none!important}}"
+    ].join("\n");
+    document.head.appendChild(navStyle);
+  }
+
+  const navPill = make("span", "dzili-nav-pill");
+  nav.insertBefore(navPill, nav.firstChild);
+  let navPillPlaced = false;
+
+  const placeNavPill = (animate) => {
+    const cur = navBtns.find((b) => b.classList.contains("is-active"));
+    if (!cur || !cur.offsetWidth) return;
+    const instant = !animate || !navPillPlaced;
+    if (instant) navPill.style.transition = "none";
+    navPill.style.width = cur.offsetWidth + "px";
+    navPill.style.height = cur.offsetHeight + "px";
+    navPill.style.transform = "translate(" + cur.offsetLeft + "px," + cur.offsetTop + "px)";
+    navPill.style.opacity = "1";
+    nav.classList.add("has-pill");
+    if (instant) {
+      void navPill.offsetWidth;
+      navPill.style.transition = "";
+    }
+    navPillPlaced = true;
+  };
+
+  if (window.ResizeObserver) new ResizeObserver(() => placeNavPill(false)).observe(nav);
+  window.addEventListener("resize", () => placeNavPill(false));
+
+  nav.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest(".dzili-nav-btn");
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 2;
+    const rip = document.createElement("span");
+    rip.className = "dzili-nav-ripple";
+    rip.style.width = size + "px";
+    rip.style.height = size + "px";
+    rip.style.left = (e.clientX - r.left - size / 2) + "px";
+    rip.style.top = (e.clientY - r.top - size / 2) + "px";
+    b.appendChild(rip);
+    rip.addEventListener("animationend", () => rip.remove());
+    setTimeout(() => rip.remove(), 800);
+  });
+
+  nav.addEventListener("click", (e) => {
+    const b = e.target.closest(".dzili-nav-btn");
+    if (!b || b.classList.contains("is-active")) return;
+    if (navigator.vibrate) {
+      try { navigator.vibrate(8); } catch (_) {}
+    }
+    b.classList.remove("dzili-pop");
+    void b.offsetWidth;
+    b.classList.add("dzili-pop");
+    setTimeout(() => b.classList.remove("dzili-pop"), 500);
+  }, true);
+
   function switchTab(tabId) {
     const target = TABS.find((t) => t.id === tabId) || TABS[0];
     TABS.forEach((t) => {
@@ -162,6 +232,7 @@ export function mountDziliWorkspace(rootEl, options = {}) {
       }
     });
     navBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.tab === target.id));
+    placeNavPill(true);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
