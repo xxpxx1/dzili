@@ -1,6 +1,6 @@
 import { mountScheduleDashboard } from "./jadwal-dashboard.js";
 import { mountTaskProductivity } from "./tugas-produktivitas.js";
-import { mountBinderLibrary } from "./binder-library.js?v=50";
+import { mountBinderLibrary } from "./binder-library.js?v=51";
 import { mountFocusProductivity } from "./fokus-produktivitas.js";
 import { mountAcademicSemester } from "./akademik-semester.js";
 import { createScientificCalculatorModal } from "./kalkulator-ilmiah.js";
@@ -54,7 +54,17 @@ export function mountDziliWorkspace(rootEl, options = {}) {
 
   const topBar = make("header", "dzili-topbar");
   const greetBox = make("div", "dzili-greet");
-  const greetTitle = make("h2", "", `Selamat Pagi, ${studentName}!`);
+  const sapaanWaktu = () => {
+    const h = new Date().getHours();
+    if (h >= 4 && h < 11) return "Selamat Pagi";
+    if (h >= 11 && h < 15) return "Selamat Siang";
+    if (h >= 15 && h < 18) return "Selamat Sore";
+    return "Selamat Malam";
+  };
+  const greetTitle = make("h2", "", `${sapaanWaktu()}, ${studentName}!`);
+  const refreshSapaan = () => { greetTitle.textContent = `${sapaanWaktu()}, ${studentName}!`; };
+  setInterval(refreshSapaan, 60000);
+  document.addEventListener("visibilitychange", refreshSapaan);
   const dateStr = new Date().toLocaleDateString("id-ID", {
     weekday: "long",
     day: "numeric",
@@ -157,7 +167,7 @@ export function mountDziliWorkspace(rootEl, options = {}) {
 
   const settingsModal = createSettingsModal((updated) => {
     studentName = updated.studentName;
-    greetTitle.textContent = `Selamat Pagi, ${studentName}!`;
+    greetTitle.textContent = `${sapaanWaktu()}, ${studentName}!`;
     if (updated.bannerMessage) banner.textContent = updated.bannerMessage;
     Object.values(mounted).forEach((m) => {
       if (m && typeof m.refresh === "function") m.refresh();

@@ -1,4 +1,4 @@
-import { runSafeOCR } from "./binder-ocr.js?v=50";
+import { runSafeOCR } from "./binder-ocr.js?v=51";
 const DB_NAME = "dzili_binder_v2";
 const DB_VERSION = 1;
 const STORE = "notes";

@@ -177,7 +177,7 @@ let tempTugasPhoto = '', tempBinderPhoto = '';
 
 function renderHeader() {
   const h = new Date().getHours();
-  const salam = h < 11 ? 'Selamat Pagi' : h < 15 ? 'Selamat Siang' : h < 18 ? 'Selamat Sore' : 'Selamat Malam';
+  const salam = h >= 4 && h < 11 ? 'Selamat Pagi' : h >= 11 && h < 15 ? 'Selamat Siang' : h >= 15 && h < 18 ? 'Selamat Sore' : 'Selamat Malam';
   document.getElementById('greetingText').textContent = `${salam}, ${state.userName}!`;
   document.getElementById('todayDateText').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' });
   document.getElementById('dailyBanner').textContent = state.bannerMsg;
