@@ -946,3 +946,13 @@ body {
 .lp-q-icon.focus { background: #DD3163; }
 .lp-q-title { font-size: 13.5px; font-weight: 800; color: #2D111B; }
 .lp-q-sub { font-size: 11px; color: #8E6273; margin-top: 1px; }
+
+/* dzili-palette-v1: aksen pendamping pink (hanya variabel baru) */
+:root {
+  --dz-sage: #8CC9A8;
+  --dz-sage-soft: rgba(140, 201, 168, 0.22);
+  --dz-lavender: #C7B6F2;
+  --dz-lavender-soft: rgba(199, 182, 242, 0.24);
+  --dz-butter: #FFE08A;
+  --dz-butter-soft: rgba(255, 224, 138, 0.30);
+}
