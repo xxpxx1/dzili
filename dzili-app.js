@@ -248,6 +248,7 @@ export function mountDziliWorkspace(rootEl, options = {}) {
   settingsBtn.addEventListener("click", () => settingsModal.open());
 
   rootEl.append(topBar, banner, stage, nav);
+  import("./dzili-maskot.js?v=54").then((m) => m.mountMaskot(rootEl)).catch(() => {});
   switchTab("jadwal");
 
   return {
