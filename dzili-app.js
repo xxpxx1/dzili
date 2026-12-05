@@ -17,7 +17,7 @@ function mountSantaiLazy(panel) {
 if (!document.getElementById("dzili-nav6-style")) {
   const navFit = document.createElement("style");
   navFit.id = "dzili-nav6-style";
-  navFit.textContent = ".dzili-bottom-nav .dzili-nav-btn{font-size:clamp(11px,3.4vw,13px);padding-left:3px;padding-right:3px;min-width:0}";
+  navFit.textContent = ".dzili-shell .dzili-bottom-nav{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;column-gap:0!important}.dzili-shell .dzili-bottom-nav .dzili-nav-btn{font-size:clamp(10px,2.9vw,12.5px)!important;padding-left:1px!important;padding-right:1px!important;min-width:0!important;white-space:nowrap!important;letter-spacing:0!important}";
   document.head.appendChild(navFit);
 }
 
