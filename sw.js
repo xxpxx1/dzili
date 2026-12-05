@@ -1,4 +1,4 @@
-const CACHE_NAME = "dzili-v58";
+const CACHE_NAME = "dzili-v59";
 const ASSETS = [
   "./",
   "./index.html",

@@ -490,3 +490,7 @@ body.dzili-body {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* dzili-nav6: navigasi bawah 6 tab */
+nav.dzili-bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:2px!important;padding:5px!important}
+nav.dzili-bottom-nav button.dzili-nav-btn{font-size:clamp(10px,2.95vw,12px)!important;padding:8px 1px!important;min-width:0!important;letter-spacing:0!important;white-space:nowrap!important}
