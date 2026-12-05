@@ -65,6 +65,20 @@ function injectStyle() {
 .dzs-orb{width:120px;height:120px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,var(--pastel,#FFA2BF) 45%,var(--flamingo,#FF6E97) 100%);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;text-shadow:0 1px 3px rgba(0,0,0,.25);transform:scale(1);transition:transform 4s ease-in-out}
 .dzs-orb.in,.dzs-orb.hold{transform:scale(1.45)}
 .dzs-orb.out{transform:scale(1)}
+.dzs-quota{font-size:13px;color:var(--primary,#DD3163)}
+.dzs-cookie{display:grid;justify-items:center;gap:8px;width:100%;padding:18px 10px;border:2px dashed var(--border,#f1c0d0);border-radius:18px;background:var(--dz-butter-soft,rgba(255,224,138,.3));cursor:pointer;font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.dzs-cookie:disabled{opacity:.7;cursor:default}
+.dzs-cookie.empty{opacity:.6}
+.dzs-cookie-art{display:block;font-size:64px;line-height:1}
+.dzs-cookie-hint{font-size:13px;color:var(--muted,#845666);text-align:center}
+.dzs-dots{display:flex;gap:6px}
+.dzs-dot{display:block;width:10px;height:10px;border-radius:50%;background:var(--border,#f1c0d0)}
+.dzs-dot.on{background:var(--primary,#DD3163)}
+.dzs-cookie.wobble .dzs-cookie-art{animation:dzs-wobble .45s ease}
+.dzs-fortune{display:grid;gap:10px;padding:14px;border-radius:16px;background:var(--dz-lavender-soft,rgba(199,182,242,.25));border:1px solid var(--border,#f1c0d0)}
+.dzs-fortune[hidden]{display:none}
+.dzs-fortune-text{margin:0;font-size:15px;line-height:1.5;color:var(--text,#3B1724)}
+@keyframes dzs-wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg) scale(1.08)}60%{transform:rotate(10deg) scale(1.08)}}
 @media (prefers-reduced-motion:reduce){.dzs-in{transition:none}.dzs-orb{transition:none!important}}
 `;
   document.head.appendChild(s);
@@ -229,6 +243,135 @@ function buildBreath(state) {
   return { card, stop };
 }
 
+const COOKIE_KEY = "dzili_cookie_v1";
+
+function cookieSlot() {
+  return new Date().getHours() < 15 ? "Sesi Pagi\u2013Siang" : "Sesi Sore\u2013Malam";
+}
+function clampLeft(v) {
+  return Math.max(0, Math.min(3, Math.round(Number(v))));
+}
+function loadCookie(api) {
+  const slot = cookieSlot();
+  try {
+    const raw = localStorage.getItem(COOKIE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && typeof p === "object") {
+        if (p.slot === slot && Number.isFinite(Number(p.left))) return { slot, left: clampLeft(p.left) };
+        return { slot, left: 3 };
+      }
+    }
+  } catch {}
+  let left = 3;
+  try {
+    const s = api && typeof api.seed === "function" ? api.seed() : null;
+    if (s && s.slot === slot && Number.isFinite(Number(s.left))) left = clampLeft(s.left);
+  } catch {}
+  return { slot, left };
+}
+function saveCookie(c) {
+  try { localStorage.setItem(COOKIE_KEY, JSON.stringify({ slot: c.slot, left: c.left })); } catch {}
+}
+
+function buildCookie() {
+  const card = h("section", "dzs-card");
+  const head = h("div", "dzs-row");
+  const slotEl = h("span", "dzs-sub");
+  const quotaEl = h("strong", "dzs-quota");
+  head.append(slotEl, quotaEl);
+  const stage = h("button", "dzs-cookie");
+  stage.type = "button";
+  stage.setAttribute("aria-label", "Ketuk kue keberuntungan 3 kali");
+  const art = h("span", "dzs-cookie-art", "\u{1F960}");
+  const hint = h("span", "dzs-cookie-hint", "Memuat kue...");
+  const dots = h("span", "dzs-dots");
+  const dotEls = [0, 1, 2].map(() => h("i", "dzs-dot"));
+  dotEls.forEach((d) => dots.appendChild(d));
+  stage.append(art, hint, dots);
+  stage.disabled = true;
+  const box = h("div", "dzs-fortune");
+  box.hidden = true;
+  const text = h("p", "dzs-fortune-text");
+  const nextBtn = h("button", "dzs-btn", "Kue berikutnya");
+  nextBtn.type = "button";
+  nextBtn.hidden = true;
+  box.append(text, nextBtn);
+  card.append(h("h3", "dzs-title", "Kue keberuntungan"), head, stage, box);
+
+  let api = null;
+  let c = { slot: cookieSlot(), left: 3 };
+  let taps = 0;
+  slotEl.textContent = c.slot;
+  const showHead = () => {
+    slotEl.textContent = c.slot;
+    quotaEl.textContent = "Sisa sesi ini: " + c.left + "/3 kue";
+  };
+  const resetStage = () => {
+    taps = 0;
+    art.textContent = "\u{1F960}";
+    dotEls.forEach((d) => d.classList.remove("on"));
+    stage.classList.toggle("empty", c.left <= 0);
+    hint.textContent = c.left > 0 ? "Ketuk kuenya 3x untuk membuka isi" : "Kuota kue di sesi ini sudah habis. Coba lagi di sesi berikutnya!";
+  };
+  stage.addEventListener("click", () => {
+    if (!api || !box.hidden) return;
+    if (c.slot !== cookieSlot()) { c = loadCookie(api); showHead(); resetStage(); }
+    stage.classList.remove("wobble");
+    void stage.offsetWidth;
+    stage.classList.add("wobble");
+    if (c.left <= 0) { resetStage(); return; }
+    taps += 1;
+    dotEls.forEach((d, i) => d.classList.toggle("on", i < taps));
+    if (taps < 3) { hint.textContent = "Ketuk lagi " + (3 - taps) + "x (" + taps + "/3)"; return; }
+    let msg = "";
+    try { msg = api.next(); } catch { msg = ""; }
+    if (!msg) {
+      taps = 0;
+      dotEls.forEach((d) => d.classList.remove("on"));
+      hint.textContent = "Kue gagal dibuka. Coba lagi.";
+      return;
+    }
+    c.left = Math.max(0, c.left - 1);
+    saveCookie(c);
+    taps = 0;
+    art.textContent = "\u2728";
+    hint.textContent = "Kue terbuka!";
+    text.textContent = msg;
+    box.hidden = false;
+    nextBtn.hidden = c.left <= 0;
+    showHead();
+  });
+  nextBtn.addEventListener("click", () => {
+    if (c.left <= 0) return;
+    box.hidden = true;
+    nextBtn.hidden = true;
+    resetStage();
+  });
+  const refresh = () => {
+    if (!api) return;
+    const prevSlot = c.slot;
+    c = loadCookie(api);
+    showHead();
+    if (c.slot !== prevSlot || box.hidden) {
+      box.hidden = true;
+      nextBtn.hidden = true;
+      resetStage();
+    }
+  };
+  import("./fokus-produktivitas.js?v=60")
+    .then((mod) => {
+      if (!mod || !mod.dziliFortune) throw new Error("API kue tidak ditemukan");
+      api = mod.dziliFortune;
+      c = loadCookie(api);
+      showHead();
+      stage.disabled = false;
+      resetStage();
+    })
+    .catch(() => { hint.textContent = "Kue belum bisa dimuat. Muat ulang halaman."; });
+  return { card, refresh };
+}
+
 export function mountSantai(panel) {
   injectStyle();
   const state = load();
@@ -237,7 +380,8 @@ export function mountSantai(panel) {
   const head = h("section", "dzs-card");
   head.append(h("h2", "dzs-title", "Santai"), h("p", "dzs-sub", "Waktunya istirahat. Tidak ada yang dinilai di sini."));
   const breath = buildBreath(state);
-  wrap.append(head, buildMemory(state), breath.card);
+  const cookie = buildCookie();
+  wrap.append(head, cookie.card, buildMemory(state), breath.card);
   panel.appendChild(wrap);
-  return { refresh() { breath.stop(); } };
+  return { refresh() { breath.stop(); cookie.refresh(); } };
 }

@@ -650,7 +650,18 @@ export function mountFocusProductivity(hostEl) {
     renderHistory();
   }
 
-  hostEl.append(sumStrip, timerCard, chartCard, cookieCard, historyCard, noteCard);
+  hostEl.append(sumStrip, timerCard, chartCard, historyCard, noteCard);
   renderAll();
   return { refresh: renderAll };
 }
+
+// API kecil untuk tab Santai (kue keberuntungan)
+export const dziliFortune = {
+  seed() {
+    const s = loadFocusState();
+    return { slot: s.cookieSession, left: s.cookiesLeft };
+  },
+  next() {
+    return formatFortuneItem(FORTUNES[pickNextFortuneIndex(FORTUNES.length)]);
+  }
+};
