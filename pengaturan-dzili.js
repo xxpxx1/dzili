@@ -103,8 +103,6 @@ export function createSettingsModal(onSaved) {
   form.append(
     nameLabel,
     nameInput,
-    bannerLabel,
-    bannerInput,
     targetLabel,
     targetInput,
     statusText,

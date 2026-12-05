@@ -1,14 +1,14 @@
-import { loadDziliPrefs, saveDziliPrefs } from "./pengaturan-dzili.js";
+import { loadDziliPrefs, saveDziliPrefs } from "./pengaturan-dzili.js?v=61";
 
-const OWNER_SALT = "__SALT__";
-const OWNER_HASH = "__HASH__";
+const OWNER_SALT = "a9eb81bc3786b264feac0034e863647d";
+const OWNER_HASH = "e019f46ec16ad26a6149ea6ba1dd8cdd52e9163ec56a406353891863aaca77a2";
 const ITER = 150000;
 const TAPS = 5;
 const TAP_GAP = 1200;
 
 async function derive(code) {
   const enc = new TextEncoder();
-  const salt = Uint8Array.from(OWNER_SALT.match(/../g).map((h) => parseInt(h, 16)));
+  const salt = Uint8Array.from(OWNER_SALT.match(/../g).map((x) => parseInt(x, 16)));
   const key = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: ITER, hash: "SHA-256" }, key, 256);
   return Array.from(new Uint8Array(bits)).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -96,7 +96,7 @@ function askCode(onOk) {
       return;
     }
     ok.disabled = true;
-    msg.textContent = "Memeriksa…";
+    msg.textContent = "Memeriksa...";
     let good = false;
     try {
       good = (await derive(input.value)) === OWNER_HASH;
