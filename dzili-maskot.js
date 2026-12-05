@@ -63,6 +63,28 @@ function sproutSvg(stage) {
 }
 
 function faceSvg(mood) {
+  if (mood === "grin") {
+    return `<path d="M-22 -2 Q-16 -10 -10 -2" ${stroke(INK, 2.5)}/><path d="M10 -2 Q16 -10 22 -2" ${stroke(INK, 2.5)}/>` +
+      BLUSH + `<path d="M-11 4 Q0 25 11 4z" fill="#C81E4E" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  if (mood === "sneeze") {
+    const eye = 'fill="none" stroke="' + INK + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"';
+    return `<path d="M-23 -8 L-12 -3 L-23 2" ${eye}/><path d="M23 -8 L12 -3 L23 2" ${eye}/>` +
+      BLUSH + `<ellipse cx="0" cy="11" rx="6" ry="7" fill="#C81E4E" stroke="${INK}" stroke-width="2"/>` +
+      '<ellipse class="dzm-drop" cx="12" cy="16" rx="2.6" ry="3.4" fill="#BFE3F5" stroke="#8BB8D4" stroke-width="1"/>' +
+      '<ellipse class="dzm-drop" cx="20" cy="22" rx="2.2" ry="3" fill="#BFE3F5" stroke="#8BB8D4" stroke-width="1" style="animation-delay:.08s"/>' +
+      '<ellipse class="dzm-drop" cx="18" cy="9" rx="2" ry="2.8" fill="#BFE3F5" stroke="#8BB8D4" stroke-width="1" style="animation-delay:.16s"/>';
+  }
+  if (mood === "yawn") {
+    return `<path d="M-22 -3 Q-16 3 -10 -3" ${stroke(INK, 2.5)}/><path d="M10 -3 Q16 3 22 -3" ${stroke(INK, 2.5)}/>` +
+      BLUSH + `<ellipse cx="0" cy="13" rx="6.5" ry="9" fill="#C81E4E" stroke="${INK}" stroke-width="2"/>`;
+  }
+  if (mood === "sing") {
+    return `<path d="M-22 -2 Q-16 -10 -10 -2" ${stroke(INK, 2.5)}/><path d="M10 -2 Q16 -10 22 -2" ${stroke(INK, 2.5)}/>` +
+      BLUSH + `<ellipse cx="0" cy="11" rx="3.4" ry="4" fill="#C81E4E" stroke="${INK}" stroke-width="1.6"/>` +
+      '<text class="dzm-note" x="44" y="-34" font-size="18" font-weight="700" fill="#DD3163" font-family="sans-serif">&#9834;</text>' +
+      '<text class="dzm-note" x="52" y="-52" font-size="14" font-weight="700" fill="#FF6E97" font-family="sans-serif" style="animation-delay:.9s">&#9835;</text>';
+  }
   if (mood === "sleepy") {
     return `<path d="M-22 -3 Q-16 3 -10 -3" ${stroke(INK, 2.5)}/><path d="M10 -3 Q16 3 22 -3" ${stroke(INK, 2.5)}/>` +
       BLUSH + `<ellipse cx="0" cy="12" rx="3" ry="3.5" fill="${INK}"/>` +
@@ -81,7 +103,7 @@ function faceSvg(mood) {
 
 function svgFor(stage, mood) {
   const sp = sproutSvg(stage);
-  const sprout = mood === "sleepy" ? `<g transform="rotate(25 0 -42)">${sp}</g>` : sp;
+  const sprout = mood === "sleepy" || mood === "yawn" ? `<g transform="rotate(25 0 -42)">${sp}</g>` : sp;
   return '<svg viewBox="-70 -90 140 146" aria-hidden="true" focusable="false">' + sprout +
     '<ellipse cx="-16" cy="44" rx="9" ry="5" fill="#FF6E97" stroke="#DD3163" stroke-width="2"/>' +
     '<ellipse cx="16" cy="44" rx="9" ry="5" fill="#FF6E97" stroke="#DD3163" stroke-width="2"/>' +
@@ -105,6 +127,21 @@ function injectStyle() {
 .dzm-wrap.dzm-left .dzm-bubble{right:auto;left:0;border-radius:14px 14px 14px 4px}
 .dzm-wrap.dzm-top .dzm-bubble{bottom:auto;top:100%;margin:4px 0 0}
 .dzm-btn.dzm-pop{animation:dzm-pop .55s cubic-bezier(.34,1.56,.64,1)}
+.dzm-btn.dzm-sway,.dzm-btn.dzm-inhale,.dzm-btn.dzm-sneeze,.dzm-btn.dzm-yawn,.dzm-btn.dzm-bob{transform-origin:50% 92%}
+.dzm-btn.dzm-sway{animation:dzm-sway 2.8s ease-in-out}
+.dzm-btn.dzm-inhale{animation:dzm-inhale 1s ease-in forwards}
+.dzm-btn.dzm-sneeze{animation:dzm-sneeze 1.1s cubic-bezier(.2,.9,.3,1.2)}
+.dzm-btn.dzm-yawn{animation:dzm-yawn 2.6s ease-in-out}
+.dzm-btn.dzm-bob{animation:dzm-bob 1.2s ease-in-out 3}
+.dzm-note{animation:dzm-note 2.4s ease-out infinite;transform-box:fill-box}
+.dzm-drop{animation:dzm-drop .7s ease-out both;transform-box:fill-box}
+@keyframes dzm-sway{0%,100%{transform:rotate(0)}15%{transform:rotate(-7deg)}40%{transform:rotate(7deg)}65%{transform:rotate(-5deg)}85%{transform:rotate(4deg)}}
+@keyframes dzm-inhale{0%{transform:scale(1)}100%{transform:scale(1.08,1.1) translateY(-3px)}}
+@keyframes dzm-sneeze{0%{transform:scale(1.08,1.1) translateY(-3px)}22%{transform:scale(1.14,.84) translateY(4px) rotate(7deg)}45%{transform:scale(.97,1.04) rotate(-3deg)}100%{transform:none}}
+@keyframes dzm-yawn{0%,100%{transform:scale(1)}40%,65%{transform:scale(1.06,1.1) translateY(-3px)}}
+@keyframes dzm-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(3deg)}}
+@keyframes dzm-note{0%{transform:translate(0,6px);opacity:0}20%{opacity:1}100%{transform:translate(4px,-18px);opacity:0}}
+@keyframes dzm-drop{0%{transform:translate(-6px,0) scale(.5);opacity:0}30%{opacity:1}100%{transform:translate(10px,4px) scale(1);opacity:0}}
 @keyframes dzm-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.03,.97)}}
 @keyframes dzm-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
 @keyframes dzm-pop{0%{transform:translateY(0) scale(1)}30%{transform:translateY(-14px) scale(1.08,.94)}60%{transform:translateY(0) scale(.95,1.06)}100%{transform:translateY(0) scale(1)}}
@@ -237,12 +274,100 @@ export function mountMaskot(host) {
   });
 
   setInterval(() => {
-    if (mood === "proud") return;
+    if (mood === "proud" || busy) return;
     const m = timeMood();
     if (m !== mood) { mood = m; draw(); }
   }, 60000);
 
   draw();
+  let busy = false;
+  let idleT = null;
+  let steps = [];
+  const FAST = location.hash === "#maskot-test";
+  const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const IDLE_CLS = ["dzm-sway", "dzm-inhale", "dzm-sneeze", "dzm-yawn", "dzm-bob"];
+  const setMood = (m) => { mood = m; draw(); };
+  const later = (fn, ms) => { steps.push(setTimeout(fn, ms)); };
+  const schedule = (kind) => {
+    clearTimeout(idleT);
+    const r = Math.random();
+    let ms = 30000 + r * 30000;
+    if (kind === "first") ms = 12000 + r * 8000;
+    if (kind === "retry") ms = 6000 + r * 4000;
+    if (FAST) ms = 4000 + r * 3000;
+    idleT = setTimeout(run, ms);
+  };
+  const finish = () => {
+    steps = [];
+    busy = false;
+    btn.classList.remove(...IDLE_CLS);
+    setMood(timeMood());
+    schedule();
+  };
+  const cancelIdle = () => {
+    steps.forEach(clearTimeout);
+    steps = [];
+    if (busy) {
+      busy = false;
+      btn.classList.remove(...IDLE_CLS);
+      setMood(timeMood());
+    }
+    if (!reduceMotion) schedule();
+  };
+  const actions = {
+    grin() {
+      setMood("grin");
+      btn.classList.add("dzm-sway");
+      later(finish, 2900);
+    },
+    sneeze() {
+      say("Ha... ha...", 900);
+      btn.classList.add("dzm-inhale");
+      later(() => {
+        btn.classList.remove("dzm-inhale");
+        btn.classList.add("dzm-sneeze");
+        setMood("sneeze");
+        say("Hatsyiii!", 1500);
+      }, 1000);
+      later(() => {
+        setMood(timeMood());
+        say("Hehe, maaf ya.", 1800);
+      }, 2300);
+      later(finish, 4200);
+    },
+    yawn() {
+      setMood("yawn");
+      btn.classList.add("dzm-yawn");
+      say("Hoaaam...", 2200);
+      later(finish, 2800);
+    },
+    sing() {
+      setMood("sing");
+      btn.classList.add("dzm-bob");
+      later(finish, 3700);
+    }
+  };
+  const pick = () => {
+    const h = new Date().getHours();
+    let pool;
+    if (timeMood() === "sleepy") {
+      pool = ["yawn", "yawn", "sneeze"];
+    } else {
+      pool = ["grin", "grin", "sneeze", "sing"];
+      if (h >= 15) pool.push("sing");
+      if (h >= 20) pool.push("yawn", "yawn");
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
+  const run = () => {
+    const ok = !busy && !drag && !document.hidden && mood !== "proud" &&
+      !bubble.classList.contains("dzm-show") && wrap.getClientRects().length > 0;
+    if (!ok) { schedule("retry"); return; }
+    busy = true;
+    actions[pick()]();
+  };
+  btn.addEventListener("pointerdown", cancelIdle);
+  if (!reduceMotion) schedule("first");
   setTimeout(() => {
     if (grew) react("Aku tumbuh jadi " + STAGE_NAMES[stage] + "!", 4000);
     else if (newDay) say("Hari ke-" + st.days + " bersama Dzili!", 3200);
