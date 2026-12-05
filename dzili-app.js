@@ -265,7 +265,7 @@ export function mountDziliWorkspace(rootEl, options = {}) {
 
   rootEl.append(topBar, banner, stage, nav);
   import("./dzili-owner.js?v=64").then((m) => m.attachOwnerEdit(banner)).catch(() => {});
-  import("./dzili-maskot.js?v=64").then((m) => m.mountMaskot(rootEl)).catch(() => {});
+  import("./dzili-maskot.js?v=65").then((m) => m.mountMaskot(rootEl)).catch(() => {});
   switchTab("jadwal");
 
   return {

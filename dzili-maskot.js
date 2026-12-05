@@ -145,6 +145,11 @@ function injectStyle() {
 @keyframes dzm-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.03,.97)}}
 @keyframes dzm-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
 @keyframes dzm-pop{0%{transform:translateY(0) scale(1)}30%{transform:translateY(-14px) scale(1.08,.94)}60%{transform:translateY(0) scale(.95,1.06)}100%{transform:translateY(0) scale(1)}}
+.dzm-btn{transition:transform .3s ease,opacity .3s ease}
+.dzm-wrap.dzm-peek .dzm-btn{transform:translateX(60%);opacity:.8}
+.dzm-wrap.dzm-peek.dzm-left .dzm-btn{transform:translateX(-60%)}
+.dzm-wrap.dzm-drag .dzm-btn{transform:none;opacity:1;transition:none}
+@media (prefers-reduced-motion:reduce){.dzm-btn{transition:none}}
 @media (prefers-reduced-motion:reduce){.dzm-btn svg,.dzm-eye,.dzm-btn.dzm-pop{animation:none}}
 `;
   document.head.appendChild(s);
@@ -380,6 +385,64 @@ export function mountMaskot(host) {
   };
   btn.addEventListener("pointerdown", cancelIdle);
   if (!reduceMotion) schedule("first");
+  const CTRL = "button, a, input, select, textarea, label, [role=button]";
+  const blockedAt = (left, top, w, h) => {
+    const pts = [[0.25, 0.2], [0.75, 0.2], [0.5, 0.5], [0.25, 0.8], [0.75, 0.8]];
+    for (const q of pts) {
+      const els = document.elementsFromPoint(left + w * q[0], top + h * q[1]);
+      for (const el of els) {
+        if (!el.closest || wrap.contains(el) || el.closest("nav")) continue;
+        if (el.closest(CTRL)) return true;
+      }
+    }
+    return false;
+  };
+  const dodge = () => {
+    try {
+      if (drag || document.hidden || !P.show || !wrap.getClientRects().length) return;
+      const w = btn.offsetWidth || 84;
+      const h = btn.offsetHeight || 88;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const maxTop = Math.max(M, vh - h - NAV_GAP);
+      const base = Math.min(maxTop, Math.max(M, yf === null ? vh - h - 84 : yf * vh));
+      const xs = side === "l" ? [M, vw - w - M] : [vw - w - M, M];
+      for (const dy of [0, -110, 110, -220, 220]) {
+        const top = Math.min(maxTop, Math.max(M, base + dy));
+        for (const x of xs) {
+          if (blockedAt(x, top, w, h)) continue;
+          const curL = parseFloat(wrap.style.left);
+          const curT = parseFloat(wrap.style.top);
+          if (Math.abs(curL - x) > 1 || Math.abs(curT - top) > 1) {
+            wrap.classList.add("dzm-snap");
+            wrap.classList.toggle("dzm-left", x <= vw / 2);
+            wrap.classList.toggle("dzm-top", top < 90);
+            wrap.style.left = x + "px";
+            wrap.style.top = top + "px";
+          }
+          return;
+        }
+      }
+    } catch {}
+  };
+  let dodgeT = null;
+  const scheduleDodge = (ms) => {
+    clearTimeout(dodgeT);
+    dodgeT = setTimeout(dodge, ms || 200);
+  };
+  let peekT = null;
+  window.addEventListener("scroll", () => {
+    if (drag || !wrap.getClientRects().length) return;
+    wrap.classList.add("dzm-peek");
+    clearTimeout(peekT);
+    peekT = setTimeout(() => {
+      wrap.classList.remove("dzm-peek");
+      scheduleDodge(150);
+    }, 1200);
+  }, { passive: true });
+  document.addEventListener("click", () => scheduleDodge(600), true);
+  window.addEventListener("resize", () => scheduleDodge(300));
+  scheduleDodge(1800);
   wrap.style.display = P.show ? "" : "none";
   window.addEventListener("dzili:maskot-prefs", (e) => {
     const d = (e && e.detail) || {};
