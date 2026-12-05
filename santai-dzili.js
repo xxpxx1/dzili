@@ -79,6 +79,22 @@ function injectStyle() {
 .dzs-fortune[hidden]{display:none}
 .dzs-fortune-text{margin:0;font-size:15px;line-height:1.5;color:var(--text,#3B1724)}
 @keyframes dzs-wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg) scale(1.08)}60%{transform:rotate(10deg) scale(1.08)}}
+.dzs-input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid var(--border,#f1c0d0);font:inherit;background:#fff;color:inherit}
+.dzs-moods{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.dzs-mood{display:grid;justify-items:center;gap:2px;padding:8px 2px;border-radius:14px;border:2px solid transparent;background:var(--primary-soft,rgba(255,162,191,.3));font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.dzs-mood.on{border-color:var(--primary,#DD3163);background:var(--card,#fff)}
+.dzs-mood-e{font-size:26px;line-height:1}
+.dzs-mood-t{font-size:11px;color:var(--muted,#845666)}
+.dzs-month{font-size:15px;color:var(--text,#3B1724)}
+.dzs-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dzs-wd{text-align:center;font-size:11px;color:var(--muted,#845666)}
+.dzs-day{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.1;padding:0;border-radius:10px;border:2px solid transparent;background:transparent;font:inherit;font-size:12px;color:var(--text,#3B1724);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.dzs-dn{font-size:11px}
+.dzs-de{font-size:16px}
+.dzs-day:has(.dzs-de) .dzs-dn{font-size:9px;color:var(--muted,#845666)}
+.dzs-day.today{border-color:var(--primary,#DD3163)}
+.dzs-day.sel{background:var(--primary-soft,rgba(255,162,191,.3))}
+.dzs-day:disabled{opacity:.3;cursor:default}
 @media (prefers-reduced-motion:reduce){.dzs-in{transition:none}.dzs-orb{transition:none!important}}
 `;
   document.head.appendChild(s);
@@ -372,6 +388,168 @@ function buildCookie() {
   return { card, refresh };
 }
 
+const MOOD_KEY = "dzili_mood_v1";
+const MOODS = [
+  { k: "happy", e: "\u{1F604}", t: "Senang" },
+  { k: "calm", e: "\u{1F642}", t: "Tenang" },
+  { k: "meh", e: "\u{1F610}", t: "Biasa" },
+  { k: "tired", e: "\u{1F62B}", t: "Lelah" },
+  { k: "sad", e: "\u{1F614}", t: "Sedih" }
+];
+const MOOD_LINES = {
+  happy: "Senang mendengarnya. Simpan momen ini baik-baik.",
+  calm: "Tenang itu bagus. Pertahankan ritmenya.",
+  meh: "Hari yang biasa-biasa juga berharga.",
+  tired: "Terima kasih sudah jujur. Istirahat itu bukan kemalasan.",
+  sad: "Terima kasih sudah jujur. Hari yang berat juga bagian dari perjalanan. Kalau terasa berat terus, ceritakan ke orang yang kamu percaya."
+};
+const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const DAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const WD = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+
+function isoDay(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function dayLabel(iso) {
+  const p = iso.split("-").map(Number);
+  const dt = new Date(p[0], p[1] - 1, p[2]);
+  return DAYS[dt.getDay()] + ", " + p[2] + " " + MONTHS[p[1] - 1];
+}
+function moodLoad() {
+  const out = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(MOOD_KEY) || "{}");
+    if (raw && typeof raw === "object") {
+      for (const [d, v] of Object.entries(raw)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v && typeof v === "object" && MOODS.some((x) => x.k === v.m)) {
+          out[d] = { m: v.m, n: typeof v.n === "string" ? v.n.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 140) : "" };
+        }
+      }
+    }
+  } catch {}
+  return out;
+}
+function moodSave(map) {
+  try { localStorage.setItem(MOOD_KEY, JSON.stringify(map)); return true; } catch { return false; }
+}
+
+function buildMood() {
+  const card = h("section", "dzs-card");
+  const sub = h("p", "dzs-sub");
+  const picks = h("div", "dzs-moods");
+  let pick = null;
+  const pickBtns = MOODS.map((mm) => {
+    const b = h("button", "dzs-mood");
+    b.type = "button";
+    b.dataset.k = mm.k;
+    b.setAttribute("aria-label", mm.t);
+    b.append(h("span", "dzs-mood-e", mm.e), h("span", "dzs-mood-t", mm.t));
+    b.addEventListener("click", () => {
+      pick = mm.k;
+      pickBtns.forEach((x) => x.classList.toggle("on", x.dataset.k === pick));
+    });
+    picks.appendChild(b);
+    return b;
+  });
+  const note = h("input", "dzs-input");
+  note.type = "text";
+  note.maxLength = 140;
+  note.placeholder = "Satu kalimat tentang harimu (boleh kosong)";
+  const row = h("div", "dzs-row");
+  const saveBtn = h("button", "dzs-btn dzs-main", "Simpan");
+  saveBtn.type = "button";
+  row.appendChild(saveBtn);
+  const msg = h("p", "dzs-msg");
+
+  const nav = h("div", "dzs-row");
+  const prev = h("button", "dzs-btn", "\u2039");
+  const next = h("button", "dzs-btn", "\u203A");
+  prev.type = "button";
+  next.type = "button";
+  prev.setAttribute("aria-label", "Bulan sebelumnya");
+  next.setAttribute("aria-label", "Bulan berikutnya");
+  const monthEl = h("strong", "dzs-month");
+  nav.append(prev, monthEl, next);
+  const cal = h("div", "dzs-cal");
+  const stats = h("p", "dzs-sub");
+  card.append(h("h3", "dzs-title", "Jurnal mood"), sub, picks, note, row, msg, nav, cal, stats);
+
+  let data = moodLoad();
+  let today = isoDay(new Date());
+  let sel = today;
+  let view = new Date();
+  view = new Date(view.getFullYear(), view.getMonth(), 1);
+
+  const renderForm = () => {
+    const e = data[sel];
+    pick = e ? e.m : null;
+    note.value = e ? e.n : "";
+    pickBtns.forEach((b) => b.classList.toggle("on", b.dataset.k === pick));
+    sub.textContent = sel === today ? "Bagaimana harimu hari ini?" : "Catatan untuk " + dayLabel(sel) + ". Boleh diisi atau diubah.";
+    msg.textContent = "";
+  };
+  const renderCal = () => {
+    cal.textContent = "";
+    WD.forEach((w) => cal.appendChild(h("span", "dzs-wd", w)));
+    const y = view.getFullYear();
+    const mo = view.getMonth();
+    const lead = (new Date(y, mo, 1).getDay() + 6) % 7;
+    const days = new Date(y, mo + 1, 0).getDate();
+    for (let i = 0; i < lead; i++) cal.appendChild(h("span"));
+    const counts = {};
+    let total = 0;
+    for (let d = 1; d <= days; d++) {
+      const iso = y + "-" + String(mo + 1).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+      const e = data[iso];
+      const b = h("button", "dzs-day" + (iso === today ? " today" : "") + (iso === sel ? " sel" : ""));
+      b.type = "button";
+      b.append(h("span", "dzs-dn", String(d)));
+      if (e) {
+        const mm = MOODS.find((x) => x.k === e.m);
+        if (mm) b.appendChild(h("span", "dzs-de", mm.e));
+        counts[e.m] = (counts[e.m] || 0) + 1;
+        total += 1;
+      }
+      if (iso > today) b.disabled = true;
+      b.addEventListener("click", () => { sel = iso; renderForm(); renderCal(); });
+      cal.appendChild(b);
+    }
+    monthEl.textContent = MONTHS[mo] + " " + y;
+    next.disabled = (y + "-" + String(mo + 1).padStart(2, "0")) >= today.slice(0, 7);
+    let top = "";
+    let best = 0;
+    MOODS.forEach((x) => {
+      if ((counts[x.k] || 0) > best) { best = counts[x.k]; top = " \u00B7 paling sering: " + x.e + " " + x.t; }
+    });
+    stats.textContent = total ? "Tercatat bulan ini: " + total + " hari" + top : "Belum ada catatan bulan ini.";
+  };
+
+  prev.addEventListener("click", () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); renderCal(); });
+  next.addEventListener("click", () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderCal(); });
+  saveBtn.addEventListener("click", () => {
+    if (!pick) { msg.textContent = "Pilih dulu mood-nya."; return; }
+    const n = note.value.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 140);
+    data[sel] = { m: pick, n };
+    if (!moodSave(data)) { msg.textContent = "Gagal menyimpan."; return; }
+    msg.textContent = MOOD_LINES[pick];
+    try { window.dispatchEvent(new CustomEvent("dzili:maskot", { detail: { type: "mood", mood: pick } })); } catch {}
+    renderCal();
+  });
+  const refresh = () => {
+    const t = isoDay(new Date());
+    if (t !== today) {
+      if (sel === today) sel = t;
+      today = t;
+      view = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      renderForm();
+      renderCal();
+    }
+  };
+  renderForm();
+  renderCal();
+  return { card, refresh };
+}
+
 export function mountSantai(panel) {
   injectStyle();
   const state = load();
@@ -381,7 +559,8 @@ export function mountSantai(panel) {
   head.append(h("h2", "dzs-title", "Santai"), h("p", "dzs-sub", "Waktunya istirahat. Tidak ada yang dinilai di sini."));
   const breath = buildBreath(state);
   const cookie = buildCookie();
-  wrap.append(head, cookie.card, buildMemory(state), breath.card);
+  const mood = buildMood();
+  wrap.append(head, cookie.card, mood.card, buildMemory(state), breath.card);
   panel.appendChild(wrap);
-  return { refresh() { breath.stop(); cookie.refresh(); } };
+  return { refresh() { breath.stop(); cookie.refresh(); mood.refresh(); } };
 }
