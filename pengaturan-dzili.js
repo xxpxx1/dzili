@@ -100,11 +100,47 @@ export function createSettingsModal(onSaved) {
   saveBtn.type = "submit";
   btnRow.append(resetFocusBtn, saveBtn);
 
+  const mkKey = "dzili_maskot_prefs_v1";
+  const mkLoad = () => {
+    try {
+      const p = JSON.parse(localStorage.getItem(mkKey) || "{}") || {};
+      return { show: p.show !== false, idle: p.idle !== false };
+    } catch {
+      return { show: true, idle: true };
+    }
+  };
+  const mkApply = (patch) => {
+    const cur = Object.assign(mkLoad(), patch);
+    try { localStorage.setItem(mkKey, JSON.stringify({ show: cur.show, idle: cur.idle })); } catch {}
+    try { window.dispatchEvent(new CustomEvent("dzili:maskot-prefs", { detail: cur })); } catch {}
+  };
+  const maskotBox = el("div");
+  maskotBox.style.cssText = "display:grid;gap:8px;margin-top:4px";
+  maskotBox.appendChild(el("label", "dzili-set-label", "Maskot Dzili"));
+  const mkRow = (label, key) => {
+    const row = el("label");
+    row.style.cssText = "display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer";
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.checked = mkLoad()[key];
+    cb.style.cssText = "width:18px;height:18px;flex:none;accent-color:#DD3163";
+    cb.addEventListener("change", () => mkApply({ [key]: cb.checked }));
+    row.append(cb, el("span", "", label));
+    return row;
+  };
+  const mkReset = el("button", "dzili-btn-ghost", "Kembalikan posisi maskot");
+  mkReset.type = "button";
+  mkReset.addEventListener("click", () => {
+    mkApply({ resetPos: true });
+    statusText.textContent = "Posisi maskot dikembalikan.";
+  });
+  maskotBox.append(mkRow("Tampilkan maskot", "show"), mkRow("Maskot beraksi sendiri", "idle"), mkReset);
   form.append(
     nameLabel,
     nameInput,
     targetLabel,
     targetInput,
+    maskotBox,
     statusText,
     btnRow
   );

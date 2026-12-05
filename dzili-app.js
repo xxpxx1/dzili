@@ -4,7 +4,7 @@ import { mountBinderLibrary } from "./binder-library.js?v=52";
 import { mountFocusProductivity } from "./fokus-produktivitas.js?v=63";
 import { mountAcademicSemester } from "./akademik-semester.js";
 import { createScientificCalculatorModal } from "./kalkulator-ilmiah.js";
-import { createSettingsModal, loadDziliPrefs } from "./pengaturan-dzili.js?v=61";
+import { createSettingsModal, loadDziliPrefs } from "./pengaturan-dzili.js?v=64";
 
 function mountSantaiLazy(panel) {
   let inner = null;
@@ -264,8 +264,8 @@ export function mountDziliWorkspace(rootEl, options = {}) {
   settingsBtn.addEventListener("click", () => settingsModal.open());
 
   rootEl.append(topBar, banner, stage, nav);
-  import("./dzili-owner.js?v=61").then((m) => m.attachOwnerEdit(banner)).catch(() => {});
-  import("./dzili-maskot.js?v=63").then((m) => m.mountMaskot(rootEl)).catch(() => {});
+  import("./dzili-owner.js?v=64").then((m) => m.attachOwnerEdit(banner)).catch(() => {});
+  import("./dzili-maskot.js?v=64").then((m) => m.mountMaskot(rootEl)).catch(() => {});
   switchTab("jadwal");
 
   return {

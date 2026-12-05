@@ -150,6 +150,16 @@ function injectStyle() {
   document.head.appendChild(s);
 }
 
+const PREFS_KEY = "dzili_maskot_prefs_v1";
+function loadMaskotPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {};
+    return { show: p.show !== false, idle: p.idle !== false };
+  } catch {
+    return { show: true, idle: true };
+  }
+}
+
 export function mountMaskot(host) {
   if (!host || host.querySelector(".dzm-wrap")) return;
   injectStyle();
@@ -280,6 +290,7 @@ export function mountMaskot(host) {
   }, 60000);
 
   draw();
+  const P = loadMaskotPrefs();
   let busy = false;
   let idleT = null;
   let steps = [];
@@ -362,12 +373,29 @@ export function mountMaskot(host) {
   const run = () => {
     const ok = !busy && !drag && !document.hidden && mood !== "proud" &&
       !bubble.classList.contains("dzm-show") && wrap.getClientRects().length > 0;
+    if (!P.idle || !P.show) { schedule(); return; }
     if (!ok) { schedule("retry"); return; }
     busy = true;
     actions[pick()]();
   };
   btn.addEventListener("pointerdown", cancelIdle);
   if (!reduceMotion) schedule("first");
+  wrap.style.display = P.show ? "" : "none";
+  window.addEventListener("dzili:maskot-prefs", (e) => {
+    const d = (e && e.detail) || {};
+    if (typeof d.show === "boolean") P.show = d.show;
+    if (typeof d.idle === "boolean") P.idle = d.idle;
+    wrap.style.display = P.show ? "" : "none";
+    if (!P.show || !P.idle) cancelIdle();
+    if (P.show) place(false);
+    if (d.resetPos) {
+      try { localStorage.removeItem(POS_KEY); } catch {}
+      side = "r";
+      yf = null;
+      place(true);
+    }
+  });
+
   const REACT = {
     focus: ["Sesi fokus selesai! Keren banget.", "Kamu berhasil fokus. Minum air dulu, ya.", "Satu sesi lagi beres. Bangga!"],
     task: ["Satu tugas beres!", "Yes, tugas selesai! Kamu hebat.", "Centang lagi. Mantap!"],
