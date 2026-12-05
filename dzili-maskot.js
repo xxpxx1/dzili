@@ -94,12 +94,16 @@ function injectStyle() {
   const s = document.createElement("style");
   s.id = "dzili-maskot-style";
   s.textContent = `
-.dzm-wrap{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:20;pointer-events:none}
-.dzm-btn{pointer-events:auto;display:block;width:62px;height:64px;padding:0;margin:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.dzm-wrap{position:fixed;left:0;top:0;z-index:20;pointer-events:none}
+.dzm-wrap.dzm-snap{transition:left .25s cubic-bezier(.34,1.56,.64,1),top .25s ease}
+.dzm-btn{pointer-events:auto;display:block;width:84px;height:88px;padding:0;margin:0;border:0;background:none;cursor:grab;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none;-webkit-user-select:none}
+.dzm-wrap.dzm-drag .dzm-btn{cursor:grabbing}
 .dzm-btn svg{width:100%;height:100%;display:block;overflow:visible;transform-origin:50% 92%;animation:dzm-breathe 4s ease-in-out infinite}
 .dzm-eye{transform-box:fill-box;transform-origin:center;animation:dzm-blink 5s infinite}
 .dzm-bubble{position:absolute;right:0;bottom:100%;width:max-content;max-width:min(210px,70vw);margin-bottom:4px;padding:8px 12px;border-radius:14px 14px 4px 14px;background:var(--card,#fff);color:var(--text,#3B1724);border:1px solid var(--border,rgba(221,49,99,.16));font-size:13px;line-height:1.35;box-shadow:0 6px 18px rgba(221,49,99,.15);opacity:0;transform:translateY(6px) scale(.96);transition:opacity .2s,transform .2s;pointer-events:none}
 .dzm-bubble.dzm-show{opacity:1;transform:none}
+.dzm-wrap.dzm-left .dzm-bubble{right:auto;left:0;border-radius:14px 14px 14px 4px}
+.dzm-wrap.dzm-top .dzm-bubble{bottom:auto;top:100%;margin:4px 0 0}
 .dzm-btn.dzm-pop{animation:dzm-pop .55s cubic-bezier(.34,1.56,.64,1)}
 @keyframes dzm-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.03,.97)}}
 @keyframes dzm-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
@@ -133,6 +137,72 @@ export function mountMaskot(host) {
   wrap.append(bubble, btn);
   host.appendChild(wrap);
 
+  const POS_KEY = "dzili_maskot_pos_v1";
+  const M = 8;
+  const NAV_GAP = 62;
+  let side = "r";
+  let yf = null;
+  let suppressUntil = 0;
+  let drag = null;
+  try {
+    const p = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+    if (p && (p.s === "l" || p.s === "r") && Number.isFinite(p.y)) { side = p.s; yf = p.y; }
+  } catch {}
+  const place = (animate) => {
+    const w = btn.offsetWidth || 84;
+    const h = btn.offsetHeight || 88;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let top = yf === null ? vh - h - 84 : yf * vh;
+    top = Math.min(Math.max(M, vh - h - NAV_GAP), Math.max(M, top));
+    wrap.classList.toggle("dzm-left", side === "l");
+    wrap.classList.toggle("dzm-top", top < 90);
+    wrap.classList.toggle("dzm-snap", !!animate);
+    wrap.style.left = (side === "l" ? M : vw - w - M) + "px";
+    wrap.style.top = top + "px";
+  };
+  btn.addEventListener("contextmenu", (e) => e.preventDefault());
+  btn.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const r = wrap.getBoundingClientRect();
+    drag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+    try { btn.setPointerCapture(e.pointerId); } catch {}
+  });
+  btn.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 8) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      wrap.classList.remove("dzm-snap");
+      wrap.classList.add("dzm-drag");
+      bubble.classList.remove("dzm-show");
+    }
+    const w = btn.offsetWidth;
+    const h = btn.offsetHeight;
+    const x = Math.min(window.innerWidth - w - M, Math.max(M, e.clientX - drag.dx));
+    const y = Math.min(window.innerHeight - h - NAV_GAP, Math.max(M, e.clientY - drag.dy));
+    wrap.style.left = x + "px";
+    wrap.style.top = y + "px";
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const moved = drag.moved;
+    drag = null;
+    wrap.classList.remove("dzm-drag");
+    if (!moved) return;
+    suppressUntil = Date.now() + 400;
+    const r = wrap.getBoundingClientRect();
+    side = r.left + r.width / 2 < window.innerWidth / 2 ? "l" : "r";
+    yf = r.top / window.innerHeight;
+    try { localStorage.setItem(POS_KEY, JSON.stringify({ s: side, y: yf })); } catch {}
+    place(true);
+  };
+  btn.addEventListener("pointerup", endDrag);
+  btn.addEventListener("pointercancel", endDrag);
+  window.addEventListener("resize", () => place(false));
+  place(false);
+
+
   let mood = timeMood();
   let tB = null;
   let tM = null;
@@ -156,6 +226,7 @@ export function mountMaskot(host) {
   };
 
   btn.addEventListener("click", () => {
+    if (Date.now() < suppressUntil) return;
     taps += 1;
     st.taps += 1;
     save(st);
