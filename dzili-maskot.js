@@ -368,6 +368,35 @@ export function mountMaskot(host) {
   };
   btn.addEventListener("pointerdown", cancelIdle);
   if (!reduceMotion) schedule("first");
+  const REACT = {
+    focus: ["Sesi fokus selesai! Keren banget.", "Kamu berhasil fokus. Minum air dulu, ya.", "Satu sesi lagi beres. Bangga!"],
+    task: ["Satu tugas beres!", "Yes, tugas selesai! Kamu hebat.", "Centang lagi. Mantap!"],
+    cookie: ["Kue terbuka! Semoga hari ini beruntung.", "Ooh, penasaran isinya apa, ya?", "Semoga pesannya pas buat hari ini."],
+    happy: ["Ikut senang! Simpan momen ini, ya.", "Yeay, hari yang menyenangkan!"],
+    calm: ["Tenang itu bagus. Aku ikut adem.", "Pertahankan ritme tenang ini, ya."],
+    meh: ["Hari biasa juga oke. Pelan-pelan saja.", "Tidak apa-apa biasa saja hari ini."]
+  };
+  const SOFT = { tired: "Istirahat dulu, ya. Aku temani.", sad: "Aku di sini, ya. Pelan-pelan saja." };
+  window.addEventListener("dzili:maskot", (e) => {
+    const d = (e && e.detail) || {};
+    if (d.type === "mood" && SOFT[d.mood]) {
+      cancelIdle();
+      if (d.mood === "tired") {
+        setMood("sleepy");
+        clearTimeout(tM);
+        tM = setTimeout(() => { setMood(timeMood()); }, 4000);
+      }
+      say(SOFT[d.mood], 4200);
+      return;
+    }
+    const list = REACT[d.type === "mood" ? d.mood : d.type];
+    if (!Array.isArray(list)) return;
+    cancelIdle();
+    let msg = list[Math.floor(Math.random() * list.length)];
+    if (d.type === "focus" && Number(d.minutes) > 0) msg = "Sesi " + Math.round(Number(d.minutes)) + " menit selesai! Keren banget.";
+    react(msg, 3600);
+  });
+
   setTimeout(() => {
     if (grew) react("Aku tumbuh jadi " + STAGE_NAMES[stage] + "!", 4000);
     else if (newDay) say("Hari ke-" + st.days + " bersama Dzili!", 3200);

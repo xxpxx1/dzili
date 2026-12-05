@@ -1,14 +1,14 @@
 import { mountScheduleDashboard } from "./jadwal-dashboard.js";
-import { mountTaskProductivity } from "./tugas-produktivitas.js";
+import { mountTaskProductivity } from "./tugas-produktivitas.js?v=63";
 import { mountBinderLibrary } from "./binder-library.js?v=52";
-import { mountFocusProductivity } from "./fokus-produktivitas.js?v=60";
+import { mountFocusProductivity } from "./fokus-produktivitas.js?v=63";
 import { mountAcademicSemester } from "./akademik-semester.js";
 import { createScientificCalculatorModal } from "./kalkulator-ilmiah.js";
 import { createSettingsModal, loadDziliPrefs } from "./pengaturan-dzili.js?v=61";
 
 function mountSantaiLazy(panel) {
   let inner = null;
-  import("./santai-dzili.js?v=62")
+  import("./santai-dzili.js?v=63")
     .then((m) => { inner = m.mountSantai(panel); })
     .catch(() => { panel.textContent = "Tab Santai gagal dimuat. Coba muat ulang halaman."; });
   return { refresh() { if (inner && typeof inner.refresh === "function") inner.refresh(); } };
@@ -265,7 +265,7 @@ export function mountDziliWorkspace(rootEl, options = {}) {
 
   rootEl.append(topBar, banner, stage, nav);
   import("./dzili-owner.js?v=61").then((m) => m.attachOwnerEdit(banner)).catch(() => {});
-  import("./dzili-maskot.js?v=56").then((m) => m.mountMaskot(rootEl)).catch(() => {});
+  import("./dzili-maskot.js?v=63").then((m) => m.mountMaskot(rootEl)).catch(() => {});
   switchTab("jadwal");
 
   return {

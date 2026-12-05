@@ -245,6 +245,9 @@ export function mountTaskProductivity(hostEl) {
     toggleBtn.addEventListener("click", () => {
       item.done = !item.done;
       item.completedAt = item.done ? todayISO() : "";
+        if (item.done) {
+          try { window.dispatchEvent(new CustomEvent("dzili:maskot", { detail: { type: "task" } })); } catch {}
+        }
       saveTasks(tasks);
       render();
     });

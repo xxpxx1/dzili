@@ -492,6 +492,15 @@ export function mountFocusProductivity(hostEl) {
   }
 
   function completeSession() {
+    const dzFirst = state.sessions && state.sessions[0];
+    setTimeout(() => {
+      try {
+        const s0 = state.sessions && state.sessions[0];
+        if (s0 && s0 !== dzFirst) {
+          window.dispatchEvent(new CustomEvent("dzili:maskot", { detail: { type: "focus", minutes: s0.minutes } }));
+        }
+      } catch {}
+    }, 60);
     pauseTimer();
     const curMode = MODES[modeIdx];
     const today = todayISO();

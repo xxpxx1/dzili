@@ -354,6 +354,7 @@ function buildCookie() {
     art.textContent = "\u2728";
     hint.textContent = "Kue terbuka!";
     text.textContent = msg;
+    try { window.dispatchEvent(new CustomEvent("dzili:maskot", { detail: { type: "cookie" } })); } catch {}
     box.hidden = false;
     nextBtn.hidden = c.left <= 0;
     showHead();
@@ -375,7 +376,7 @@ function buildCookie() {
       resetStage();
     }
   };
-  import("./fokus-produktivitas.js?v=60")
+  import("./fokus-produktivitas.js?v=63")
     .then((mod) => {
       if (!mod || !mod.dziliFortune) throw new Error("API kue tidak ditemukan");
       api = mod.dziliFortune;
