@@ -6,11 +6,27 @@ import { mountAcademicSemester } from "./akademik-semester.js";
 import { createScientificCalculatorModal } from "./kalkulator-ilmiah.js";
 import { createSettingsModal, loadDziliPrefs } from "./pengaturan-dzili.js";
 
+function mountSantaiLazy(panel) {
+  let inner = null;
+  import("./santai-dzili.js?v=57")
+    .then((m) => { inner = m.mountSantai(panel); })
+    .catch(() => { panel.textContent = "Tab Santai gagal dimuat. Coba muat ulang halaman."; });
+  return { refresh() { if (inner && typeof inner.refresh === "function") inner.refresh(); } };
+}
+
+if (!document.getElementById("dzili-nav6-style")) {
+  const navFit = document.createElement("style");
+  navFit.id = "dzili-nav6-style";
+  navFit.textContent = ".dzili-bottom-nav .dzili-nav-btn{font-size:clamp(11px,3.4vw,13px);padding-left:3px;padding-right:3px;min-width:0}";
+  document.head.appendChild(navFit);
+}
+
 const TABS = [
   { id: "jadwal", label: "Jadwal", mount: mountScheduleDashboard },
   { id: "tugas", label: "Tugas", mount: mountTaskProductivity },
   { id: "binder", label: "Binder", mount: mountBinderLibrary },
   { id: "fokus", label: "Fokus", mount: mountFocusProductivity },
+  { id: "santai", label: "Santai", mount: mountSantaiLazy },
   { id: "akademik", label: "Akademik", mount: mountAcademicSemester }
 ];
 
