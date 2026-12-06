@@ -154,6 +154,28 @@ export function mountDziliWorkspace(rootEl, options = {}) {
     return btn;
   });
 
+  // === Ikon navigasi bawah ===
+  const NAV_ICONS = {
+    jadwal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    tugas: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    binder: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    fokus: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
+    santai: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+    akademik: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/>'
+  };
+  navBtns.forEach((b) => {
+    const d = NAV_ICONS[b.dataset.tab];
+    if (!d || b.querySelector(".dzili-nav-ico")) return;
+    const label = b.textContent;
+    b.textContent = "";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "dzili-nav-ico");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = d;
+    b.append(svg, make("span", "dzili-nav-lbl", label));
+  });
+
   // === Micro interaction navigasi bawah ===
   if (!document.getElementById("dzili-nav-fx-style")) {
     const navStyle = document.createElement("style");
@@ -248,6 +270,8 @@ export function mountDziliWorkspace(rootEl, options = {}) {
       }
     });
     navBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.tab === target.id));
+    rootEl.dataset.tab = target.id;
+    banner.classList.remove("is-open");
     placeNavPill(true);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -264,8 +288,9 @@ export function mountDziliWorkspace(rootEl, options = {}) {
   settingsBtn.addEventListener("click", () => settingsModal.open());
 
   rootEl.append(topBar, banner, stage, nav);
+  banner.addEventListener("click", () => banner.classList.toggle("is-open"));
   import("./dzili-owner.js?v=64").then((m) => m.attachOwnerEdit(banner)).catch(() => {});
-  import("./dzili-maskot.js?v=65").then((m) => m.mountMaskot(rootEl)).catch(() => {});
+  import("./dzili-maskot.js?v=66").then((m) => m.mountMaskot(rootEl)).catch(() => {});
   switchTab("jadwal");
 
   return {

@@ -1,11 +1,11 @@
-const CACHE_NAME = "dzili-v65";
+const CACHE_NAME = "dzili-v66";
 const ASSETS = [
   "./",
   "./index.html",
   "./dzili-app.js",
   "./dzili-owner.js?v=64",
   "./santai-dzili.js?v=63",
-  "./dzili-maskot.js?v=65",
+  "./dzili-maskot.js?v=66",
   "./dzili-unified.css",
   "./kalkulator-ilmiah.js",
   "./kalkulator-dzili.css",

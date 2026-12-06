@@ -191,7 +191,7 @@ export function mountMaskot(host) {
 
   const POS_KEY = "dzili_maskot_pos_v1";
   const M = 8;
-  const NAV_GAP = 62;
+  const NAV_GAP = 76;
   let side = "r";
   let yf = null;
   let suppressUntil = 0;

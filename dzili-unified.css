@@ -494,3 +494,19 @@ body.dzili-body {
 /* dzili-nav6: navigasi bawah 6 tab */
 nav.dzili-bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:2px!important;padding:5px!important}
 nav.dzili-bottom-nav button.dzili-nav-btn{font-size:clamp(10px,2.95vw,12px)!important;padding:8px 1px!important;min-width:0!important;letter-spacing:0!important;white-space:nowrap!important}
+
+/* dzili-hierarki: banner lembut, aksen per tab, ikon navigasi */
+.dzili-shell{--tab-accent:#ec3a68;--tab-soft:#ffe2eb;--tab-ink:#d42656}
+.dzili-shell[data-tab="tugas"]{--tab-accent:#5FB587;--tab-soft:#e3f3ea;--tab-ink:#2f7a54}
+.dzili-shell[data-tab="binder"]{--tab-accent:#9C83E0;--tab-soft:#ece6fb;--tab-ink:#5f45b8}
+.dzili-shell[data-tab="fokus"]{--tab-accent:#FF8A65;--tab-soft:#ffe6dc;--tab-ink:#b8431b}
+.dzili-shell[data-tab="santai"]{--tab-accent:#E8B923;--tab-soft:#fff2c4;--tab-ink:#7d5c00}
+.dzili-shell[data-tab="akademik"]{--tab-accent:#5B9BD5;--tab-soft:#e1effa;--tab-ink:#245f8f}
+.dzili-shell .dzili-banner{background:#FFEDF2!important;background-image:none!important;color:#5a2a3f!important;border:1px solid rgba(221,49,99,.14)!important;border-left:4px solid var(--tab-accent)!important;box-shadow:none!important}
+.dzili-shell:not([data-tab="jadwal"]) .dzili-banner:not(.is-open){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.dzili-shell:not([data-tab="jadwal"]) .dzili-banner{cursor:pointer}
+.dzili-shell .dzili-bottom-nav .dzili-nav-pill{background:var(--tab-soft)!important}
+.dzili-shell .dzili-bottom-nav button.dzili-nav-btn.is-active{color:var(--tab-ink)!important}
+.dzili-shell .dzili-bottom-nav button.dzili-nav-btn{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 1px!important}
+.dzili-nav-ico{width:21px;height:21px;display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.dzili-nav-lbl{font-size:inherit;line-height:1.1}
