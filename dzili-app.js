@@ -1,6 +1,6 @@
 import { mountScheduleDashboard } from "./jadwal-dashboard.js";
 import { mountTaskProductivity } from "./tugas-produktivitas.js?v=63";
-import { mountBinderLibrary } from "./binder-library.js?v=52";
+import { mountBinderLibrary } from "./binder-library.js?v=68";
 import { mountFocusProductivity } from "./fokus-produktivitas.js?v=63";
 import { mountAcademicSemester } from "./akademik-semester.js";
 import { createScientificCalculatorModal } from "./kalkulator-ilmiah.js";

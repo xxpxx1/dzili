@@ -659,6 +659,14 @@ export function mountBinderLibrary(hostEl) {
 
   hostEl.append(topBar, folderShelf, editor, listEl);
 
+  new MutationObserver(() => {
+    requestAnimationFrame(() => {
+      const a = folderShelf.querySelector(".is-active, .active, .is-selected");
+      if (!a) return;
+      folderShelf.scrollLeft = Math.max(0, a.offsetLeft - (folderShelf.clientWidth - a.offsetWidth) / 2);
+    });
+  }).observe(folderShelf, { childList: true });
+
   // === Mode catatan layar penuh (editor Binder) ===
   (() => {
     if (!document.getElementById("dzili-bdr-fullscreen-style")) {

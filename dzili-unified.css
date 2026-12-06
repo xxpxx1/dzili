@@ -541,3 +541,13 @@ html:has(body[data-dz-tab="akademik"]){background:linear-gradient(180deg,#E3F0FA
 .dzili-shell .dzs-moods{grid-template-columns:repeat(5,minmax(0,1fr))}
 .dzili-shell .dzs-cal{grid-template-columns:repeat(7,minmax(0,1fr))}
 .dzili-shell .dzs-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+/* dzili-binder-chips: kategori satu baris dan bilah atas Binder */
+.dzili-shell .dzili-folder-shelf{position:relative;display:flex!important;flex-wrap:nowrap!important;grid-template-columns:none!important;gap:8px!important;overflow-x:auto!important;overflow-y:hidden;padding:2px 2px 6px!important;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.dzili-shell .dzili-folder-shelf::-webkit-scrollbar{display:none}
+.dzili-shell .dzili-folder-shelf .dzili-chip-btn{flex:0 0 auto!important;width:auto!important;min-width:0!important;white-space:nowrap;scroll-snap-align:center;padding-left:16px!important;padding-right:16px!important}
+.dzili-shell .dzili-chip-btn.is-active{background:var(--tab-ink)!important;border-color:var(--tab-ink)!important;color:#fff!important}
+.dzili-shell .dzili-bdr-top{display:grid!important;grid-template-columns:1fr auto!important;gap:8px!important;align-items:center}
+.dzili-shell .dzili-bdr-top .dzili-bdr-search{grid-column:1 / -1;width:100%!important;min-width:0}
+.dzili-shell .dzili-bdr-top .dzili-chip-btn{justify-self:start}
+.dzili-shell .dzili-bdr-top .dzili-btn-primary{justify-self:end}
