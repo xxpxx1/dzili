@@ -271,6 +271,7 @@ export function mountDziliWorkspace(rootEl, options = {}) {
     });
     navBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.tab === target.id));
     rootEl.dataset.tab = target.id;
+    document.body.dataset.dzTab = target.id;
     banner.classList.remove("is-open");
     placeNavPill(true);
     window.scrollTo({ top: 0, behavior: "instant" });

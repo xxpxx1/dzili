@@ -510,3 +510,34 @@ nav.dzili-bottom-nav button.dzili-nav-btn{font-size:clamp(10px,2.95vw,12px)!impo
 .dzili-shell .dzili-bottom-nav button.dzili-nav-btn{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 1px!important}
 .dzili-nav-ico{width:21px;height:21px;display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .dzili-nav-lbl{font-size:inherit;line-height:1.1}
+
+/* dzili-hierarki2: aksen lebih kuat, tombol seragam, perbaikan lebar kartu */
+.dzili-shell{--tab-line:#f6c7d6}
+.dzili-shell[data-tab="tugas"]{--tab-line:#cfe8da}
+.dzili-shell[data-tab="binder"]{--tab-line:#d9cff5}
+.dzili-shell[data-tab="fokus"]{--tab-line:#ffd2c2}
+.dzili-shell[data-tab="santai"]{--tab-line:#f3e2a0}
+.dzili-shell[data-tab="akademik"]{--tab-line:#c5ddf1}
+.dzili-shell .dzili-banner{background:var(--tab-soft)!important}
+.dzili-shell .dzili-panel > *{border-color:var(--tab-line)}
+.dzili-shell .dzs-card{border-color:var(--tab-line)}
+.dzili-shell .dzs-mood:not(.on){background:var(--tab-soft)}
+.dzili-shell .dzs-quota{color:var(--tab-ink)}
+body[data-dz-tab="tugas"]{background:linear-gradient(180deg,#E4F4EB 0%,#F3FAF6 50%,#FAFDFB 100%) fixed!important}
+body[data-dz-tab="binder"]{background:linear-gradient(180deg,#EDE7FB 0%,#F7F4FE 50%,#FCFBFF 100%) fixed!important}
+body[data-dz-tab="fokus"]{background:linear-gradient(180deg,#FFE8DE 0%,#FFF4EE 50%,#FFFAF7 100%) fixed!important}
+body[data-dz-tab="santai"]{background:linear-gradient(180deg,#FFF3C9 0%,#FFF9E3 50%,#FFFDF4 100%) fixed!important}
+body[data-dz-tab="akademik"]{background:linear-gradient(180deg,#E3F0FA 0%,#F2F8FD 50%,#FAFCFE 100%) fixed!important}
+html:has(body[data-dz-tab="tugas"]){background:linear-gradient(180deg,#E4F4EB 0%,#F3FAF6 50%,#FAFDFB 100%) fixed!important}
+html:has(body[data-dz-tab="binder"]){background:linear-gradient(180deg,#EDE7FB 0%,#F7F4FE 50%,#FCFBFF 100%) fixed!important}
+html:has(body[data-dz-tab="fokus"]){background:linear-gradient(180deg,#FFE8DE 0%,#FFF4EE 50%,#FFFAF7 100%) fixed!important}
+html:has(body[data-dz-tab="santai"]){background:linear-gradient(180deg,#FFF3C9 0%,#FFF9E3 50%,#FFFDF4 100%) fixed!important}
+html:has(body[data-dz-tab="akademik"]){background:linear-gradient(180deg,#E3F0FA 0%,#F2F8FD 50%,#FAFCFE 100%) fixed!important}
+.dzili-shell .dzili-btn-primary{border-radius:999px!important;min-height:42px;padding-left:20px!important;padding-right:20px!important;font-size:14px!important;font-weight:700!important;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.2}
+.dzili-shell .dzili-btn-mini{border-radius:999px!important;min-height:32px;padding-left:14px!important;padding-right:14px!important;font-size:13px!important;font-weight:700!important;display:inline-flex;align-items:center;justify-content:center;line-height:1.2}
+.dzili-shell section[data-panel="akademik"] .dzili-btn-mini{background:var(--tab-soft)!important;color:var(--tab-ink)!important;border:1px solid var(--tab-accent)!important}
+.dzili-shell .dzs-card{grid-template-columns:minmax(0,1fr)}
+.dzili-shell .dzs-card > *{min-width:0}
+.dzili-shell .dzs-moods{grid-template-columns:repeat(5,minmax(0,1fr))}
+.dzili-shell .dzs-cal{grid-template-columns:repeat(7,minmax(0,1fr))}
+.dzili-shell .dzs-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
