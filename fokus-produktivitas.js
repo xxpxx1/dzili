@@ -255,7 +255,11 @@ function defaultState() {
     sessions: [],
     quickNote: "",
     cookieSession: "",
-    cookiesLeft: 3
+    cookiesLeft: 3,
+    timerModeIdx: 0,
+    timerRemainingSec: 25 * 60,
+    timerRunning: false,
+    timerEndAt: 0
   };
 }
 
@@ -301,7 +305,15 @@ export function loadFocusState() {
       cookieSession: sessionSlot,
       cookiesLeft: sameSlot && Number.isFinite(Number(p.cookiesLeft))
         ? Math.max(0, Math.min(3, Math.round(Number(p.cookiesLeft))))
-        : 3
+        : 3,
+      timerModeIdx: Number.isInteger(Number(p.timerModeIdx)) && Number(p.timerModeIdx) >= 0 && Number(p.timerModeIdx) < 3
+        ? Number(p.timerModeIdx)
+        : 0,
+      timerRemainingSec: Number.isFinite(Number(p.timerRemainingSec))
+        ? Math.max(0, Math.min(180 * 60, Math.round(Number(p.timerRemainingSec))))
+        : 25 * 60,
+      timerRunning: Boolean(p.timerRunning),
+      timerEndAt: Number.isFinite(Number(p.timerEndAt)) ? Math.max(0, Math.round(Number(p.timerEndAt))) : 0
     };
   } catch {
     return base;
@@ -382,14 +394,23 @@ function pickNextFortuneIndex(totalLen) {
 
 export function mountFocusProductivity(hostEl) {
   if (!hostEl) return null;
+  if (typeof hostEl._dziliFocusCleanup === "function") {
+    try {
+      hostEl._dziliFocusCleanup();
+    } catch {}
+  }
+
   const state = loadFocusState();
-  let modeIdx = 0;
-  let remainingSec = MODES[0].minutes * 60;
+  let modeIdx = Number.isInteger(state.timerModeIdx) && MODES[state.timerModeIdx] ? state.timerModeIdx : 0;
+  let remainingSec = typeof state.timerRemainingSec === "number" && state.timerRemainingSec > 0
+    ? state.timerRemainingSec
+    : MODES[modeIdx].minutes * 60;
+  let isRunning = Boolean(state.timerRunning);
+  let targetEndAt = Number(state.timerEndAt || 0);
   let timerId = null;
 
   let cookieTaps = 0;
   let currentFortune = "";
-  let fortuneIdx = 0;
 
   hostEl.textContent = "";
   hostEl.className = "dzili-fcs-wrap";
@@ -409,6 +430,7 @@ export function mountFocusProductivity(hostEl) {
       pauseTimer();
       modeIdx = idx;
       remainingSec = m.minutes * 60;
+      persistTimerState();
       renderTimer();
     });
     modeBar.appendChild(b);
@@ -483,12 +505,35 @@ export function mountFocusProductivity(hostEl) {
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
+  function persistTimerState() {
+    state.timerModeIdx = modeIdx;
+    state.timerRemainingSec = Math.max(0, Math.round(remainingSec));
+    state.timerRunning = Boolean(isRunning);
+    state.timerEndAt = isRunning ? Math.round(targetEndAt) : 0;
+    saveFocusState(state);
+  }
+
+  function syncRemainingFromClock() {
+    if (!isRunning) return remainingSec;
+    if (!targetEndAt) {
+      targetEndAt = Date.now() + Math.max(1, remainingSec) * 1000;
+    }
+    remainingSec = Math.max(0, Math.ceil((targetEndAt - Date.now()) / 1000));
+    return remainingSec;
+  }
+
   function pauseTimer() {
     if (timerId) {
       clearInterval(timerId);
       timerId = null;
     }
+    if (isRunning) {
+      syncRemainingFromClock();
+    }
+    isRunning = false;
+    targetEndAt = 0;
     startBtn.textContent = "Mulai";
+    persistTimerState();
   }
 
   function completeSession() {
@@ -501,7 +546,14 @@ export function mountFocusProductivity(hostEl) {
         }
       } catch {}
     }, 60);
-    pauseTimer();
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    isRunning = false;
+    targetEndAt = 0;
+    startBtn.textContent = "Mulai";
+
     const curMode = MODES[modeIdx];
     const today = todayISO();
     const nowTime = new Date().toTimeString().slice(0, 5);
@@ -519,34 +571,63 @@ export function mountFocusProductivity(hostEl) {
       time: nowTime
     });
     state.sessions = state.sessions.slice(0, 30);
-    saveFocusState(state);
     remainingSec = curMode.minutes * 60;
+    persistTimerState();
     renderAll();
   }
 
   function startTimer() {
-    if (timerId) return;
+    if (remainingSec <= 0) {
+      remainingSec = MODES[modeIdx].minutes * 60;
+    }
+    isRunning = true;
+    targetEndAt = Date.now() + remainingSec * 1000;
     startBtn.textContent = "Jeda";
+    persistTimerState();
+
+    if (timerId) clearInterval(timerId);
     timerId = setInterval(() => {
-      remainingSec -= 1;
-      if (remainingSec <= 0) {
+      const left = syncRemainingFromClock();
+      if (left <= 0) {
         completeSession();
       } else {
         renderTimer();
       }
-    }, 1000);
+    }, 500);
   }
 
   startBtn.addEventListener("click", () => {
-    if (timerId) pauseTimer();
+    if (isRunning || timerId) pauseTimer();
     else startTimer();
   });
 
   resetBtn.addEventListener("click", () => {
     pauseTimer();
     remainingSec = MODES[modeIdx].minutes * 60;
+    persistTimerState();
     renderTimer();
   });
+
+  const handleVisibilityOrFocus = () => {
+    if (!isRunning) return;
+    const left = syncRemainingFromClock();
+    if (left <= 0) {
+      completeSession();
+    } else {
+      renderTimer();
+    }
+  };
+  document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+  window.addEventListener("focus", handleVisibilityOrFocus);
+
+  hostEl._dziliFocusCleanup = () => {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.removeEventListener("focus", handleVisibilityOrFocus);
+  };
 
   function triggerCookieTap() {
     cookieStage.classList.remove("is-wobble");
@@ -657,6 +738,15 @@ export function mountFocusProductivity(hostEl) {
     renderTimer();
     renderStatsAndChart();
     renderHistory();
+  }
+
+  if (isRunning) {
+    const left = syncRemainingFromClock();
+    if (left <= 0) {
+      completeSession();
+    } else {
+      startTimer();
+    }
   }
 
   hostEl.append(sumStrip, timerCard, chartCard, historyCard, noteCard);
