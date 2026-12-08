@@ -3,7 +3,6 @@ import glob, re
 with open("fokus-produktivitas.js", "r", encoding="utf-8") as f:
     src = f.read()
 
-# 1. Perluas defaultState & loadFocusState dengan field timer persisten
 old_default = """  function defaultState() {
     return {
       dailyTargetMin: 75,
@@ -62,9 +61,8 @@ if old_load_return not in src:
     raise RuntimeError("loadFocusState return block tidak ditemukan")
 src = src.replace(old_load_return, new_load_return, 1)
 
-# 2. Ganti logika timer di dalam mountFocusProductivity agar berbasis timestamp & persisten
-old_timer_section_start = "    let modeIdx = 0;\n    let remainingSec = MODES[0].minutes * 60;\n    let timerId = null;"
-old_timer_section_end = """    function pauseTimer() {
+old_timer_start = "    let modeIdx = 0;\n    let remainingSec = MODES[0].minutes * 60;\n    let timerId = null;"
+old_timer_end = """    function pauseTimer() {
       if (timerId) {
         clearInterval(timerId);
         timerId = null;
@@ -129,7 +127,7 @@ old_timer_section_end = """    function pauseTimer() {
       renderTimer();
     });"""
 
-new_timer_section = """    let modeIdx = Number.isInteger(state.timerModeIdx) && MODES[state.timerModeIdx] ? state.timerModeIdx : 0;
+new_timer_block = """    let modeIdx = Number.isInteger(state.timerModeIdx) && MODES[state.timerModeIdx] ? state.timerModeIdx : 0;
     let remainingSec = typeof state.timerRemainingSec === "number" && state.timerRemainingSec > 0
       ? state.timerRemainingSec
       : MODES[modeIdx].minutes * 60;
@@ -253,14 +251,13 @@ new_timer_section = """    let modeIdx = Number.isInteger(state.timerModeIdx) &&
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     window.addEventListener("focus", handleVisibilityOrFocus);"""
 
-s_idx = src.find(old_timer_section_start)
-e_idx = src.find(old_timer_section_end)
+s_idx = src.find(old_timer_start)
+e_idx = src.find(old_timer_end)
 if s_idx == -1 or e_idx == -1:
     raise RuntimeError("Blok timer di mountFocusProductivity tidak ditemukan")
 
-src = src[:s_idx] + new_timer_section + src[e_idx + len(old_timer_section_end):]
+src = src[:s_idx] + new_timer_block + src[e_idx + len(old_timer_end):]
 
-# Perbarui modeBtns click agar menyimpan state timer
 old_mode_click = """      b.addEventListener("click", () => {
         pauseTimer();
         modeIdx = idx;
@@ -276,10 +273,10 @@ new_mode_click = """      b.addEventListener("click", () => {
         renderTimer();
       });"""
 
-if old_mode_click in src:
-    src = src.replace(old_mode_click, new_mode_click, 1)
+if old_mode_click not in src:
+    raise RuntimeError("modeBtns click handler tidak ditemukan")
+src = src.replace(old_mode_click, new_mode_click, 1)
 
-# Pulihkan timer yang sedang berjalan saat mount ulang
 old_mount_end = """    hostEl.append(sumStrip, timerCard, chartCard, historyCard, noteCard);
     renderAll();
     return { refresh: renderAll };"""
@@ -307,10 +304,10 @@ with open("fokus-produktivitas.js", "w", encoding="utf-8") as f:
 for path in sorted(glob.glob("*.html") + glob.glob("*.js")):
     with open(path, "r", encoding="utf-8") as f:
         txt = f.read()
-    new_txt = re.sub(r"dzili-v\d+", "dzili-v50", txt)
-    new_txt = re.sub(r"\?v=\d+", "?v=50", new_txt)
+    new_txt = re.sub(r"dzili-v\d+", "dzili-v51", txt)
+    new_txt = re.sub(r"\?v=\d+", "?v=51", new_txt)
     if new_txt != txt:
         with open(path, "w", encoding="utf-8") as f:
             f.write(new_txt)
 
-print("Update v50 timer Fokus persisten & berbasis waktu nyata selesai.")
+print("Update v51 timer Fokus berhasil.")
