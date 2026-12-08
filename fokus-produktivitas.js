@@ -256,6 +256,10 @@ function defaultState() {
     quickNote: "",
     cookieSession: "",
     cookiesLeft: 3
+      timerModeIdx: 0,
+      timerRemainingSec: 25 * 60,
+      timerRunning: false,
+      timerEndAt: 0
   };
 }
 
@@ -301,7 +305,15 @@ export function loadFocusState() {
       cookieSession: sessionSlot,
       cookiesLeft: sameSlot && Number.isFinite(Number(p.cookiesLeft))
         ? Math.max(0, Math.min(3, Math.round(Number(p.cookiesLeft))))
-        : 3
+        : 3,
+        timerModeIdx: Number.isInteger(Number(p.timerModeIdx)) && Number(p.timerModeIdx) >= 0 && Number(p.timerModeIdx) < 3
+          ? Number(p.timerModeIdx)
+          : 0,
+        timerRemainingSec: Number.isFinite(Number(p.timerRemainingSec))
+          ? Math.max(0, Math.min(180 * 60, Math.round(Number(p.timerRemainingSec))))
+          : 25 * 60,
+        timerRunning: Boolean(p.timerRunning),
+        timerEndAt: Number.isFinite(Number(p.timerEndAt)) ? Math.max(0, Math.round(Number(p.timerEndAt))) : 0
     };
   } catch {
     return base;
@@ -383,172 +395,130 @@ function pickNextFortuneIndex(totalLen) {
 export function mountFocusProductivity(hostEl) {
   if (!hostEl) return null;
   const state = loadFocusState();
-  let modeIdx = 0;
-  let remainingSec = MODES[0].minutes * 60;
-  let timerId = null;
+    let modeIdx = Number.isInteger(state.timerModeIdx) && MODES[state.timerModeIdx] ? state.timerModeIdx : 0;
+    let remainingSec = typeof state.timerRemainingSec === "number" && state.timerRemainingSec > 0
+      ? state.timerRemainingSec
+      : MODES[modeIdx].minutes * 60;
+    let isRunning = Boolean(state.timerRunning);
+    let targetEndAt = Number(state.timerEndAt || 0);
+    let timerId = null;
 
-  let cookieTaps = 0;
-  let currentFortune = "";
-  let fortuneIdx = 0;
+    function persistTimerState() {
+      state.timerModeIdx = modeIdx;
+      state.timerRemainingSec = Math.max(0, Math.round(remainingSec));
+      state.timerRunning = Boolean(isRunning);
+      state.timerEndAt = isRunning ? Math.round(targetEndAt) : 0;
+      saveFocusState(state);
+    }
 
-  hostEl.textContent = "";
-  hostEl.className = "dzili-fcs-wrap";
+    function syncRemainingFromClock() {
+      if (!isRunning) return remainingSec;
+      if (!targetEndAt) {
+        targetEndAt = Date.now() + Math.max(1, remainingSec) * 1000;
+      }
+      remainingSec = Math.max(0, Math.ceil((targetEndAt - Date.now()) / 1000));
+      return remainingSec;
+    }
 
-  const sumStrip = el("div", "dzili-fcs-stats");
-  const statTarget = el("div", "dzili-fcs-stat-card");
-  const statStreak = el("div", "dzili-fcs-stat-card");
-  const statWeek = el("div", "dzili-fcs-stat-card");
-  sumStrip.append(statTarget, statStreak, statWeek);
+    function pauseTimer() {
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      if (isRunning) {
+        syncRemainingFromClock();
+      }
+      isRunning = false;
+      targetEndAt = 0;
+      startBtn.textContent = "Mulai";
+      persistTimerState();
+    }
 
-  const timerCard = el("div", "dzili-fcs-timer-card");
-  const modeBar = el("div", "dzili-fcs-modes");
-  const modeBtns = MODES.map((m, idx) => {
-    const b = el("button", "dzili-fcs-mode-btn", m.label);
-    b.type = "button";
-    b.addEventListener("click", () => {
+    function completeSession() {
+      const dzFirst = state.sessions && state.sessions[0];
+      setTimeout(() => {
+        try {
+          const s0 = state.sessions && state.sessions[0];
+          if (s0 && s0 !== dzFirst) {
+            window.dispatchEvent(new CustomEvent("dzili:maskot", { detail: { type: "focus", minutes: s0.minutes } }));
+          }
+        } catch {}
+      }, 60);
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      isRunning = false;
+      targetEndAt = 0;
+      startBtn.textContent = "Mulai";
+
+      const curMode = MODES[modeIdx];
+      const today = todayISO();
+      const nowTime = new Date().toTimeString().slice(0, 5);
+
+      if (curMode.key === "focus") {
+        state.dailyMinutes[today] = (state.dailyMinutes[today] || 0) + curMode.minutes;
+        updateStreakOnComplete(state, today);
+      }
+
+      state.sessions.unshift({
+        id: `ses_${Date.now()}`,
+        mode: curMode.label,
+        minutes: curMode.minutes,
+        date: today,
+        time: nowTime
+      });
+      state.sessions = state.sessions.slice(0, 30);
+      remainingSec = curMode.minutes * 60;
+      persistTimerState();
+      renderAll();
+    }
+
+    function startTimer() {
+      if (remainingSec <= 0) {
+        remainingSec = MODES[modeIdx].minutes * 60;
+      }
+      isRunning = true;
+      targetEndAt = Date.now() + remainingSec * 1000;
+      startBtn.textContent = "Jeda";
+      persistTimerState();
+
+      if (timerId) clearInterval(timerId);
+      timerId = setInterval(() => {
+        const left = syncRemainingFromClock();
+        if (left <= 0) {
+          completeSession();
+        } else {
+          renderTimer();
+        }
+      }, 500);
+    }
+
+    startBtn.addEventListener("click", () => {
+      if (isRunning || timerId) pauseTimer();
+      else startTimer();
+    });
+
+    resetBtn.addEventListener("click", () => {
       pauseTimer();
-      modeIdx = idx;
-      remainingSec = m.minutes * 60;
+      remainingSec = MODES[modeIdx].minutes * 60;
+      persistTimerState();
       renderTimer();
     });
-    modeBar.appendChild(b);
-    return b;
-  });
 
-  const clockEl = el("div", "dzili-fcs-clock", "25:00");
-  const ctlRow = el("div", "dzili-fcs-controls");
-  const startBtn = el("button", "dzili-btn-primary", "Mulai");
-  startBtn.type = "button";
-  const resetBtn = el("button", "dzili-btn-ghost", "Reset");
-  resetBtn.type = "button";
-  ctlRow.append(startBtn, resetBtn);
-
-  const sessionInfo = el("p", "dzili-fcs-session-info");
-  timerCard.append(modeBar, clockEl, ctlRow, sessionInfo);
-
-  const chartCard = el("div", "dzili-fcs-chart-card");
-  const chartTitle = el("div", "dzili-fcs-sec-head");
-  chartTitle.append(el("strong", "", "Grafik Waktu Belajar (7 Hari)"), el("span", "", "Menit fokus"));
-  const chartBars = el("div", "dzili-fcs-bars");
-  chartCard.append(chartTitle, chartBars);
-
-  const cookieCard = el("div", "dzili-cookie-card");
-  const cookieHead = el("div", "dzili-fcs-sec-head");
-  const cookieSlotLabel = el("span", "dzili-cookie-slot", state.cookieSession);
-  const cookieQuotaLabel = el("span", "dzili-cookie-quota", `Sisa sesi ini: ${state.cookiesLeft}/3 kue`);
-  cookieHead.append(cookieSlotLabel, cookieQuotaLabel);
-
-  const cookieStage = el("button", "dzili-cookie-stage");
-  cookieStage.type = "button";
-  cookieStage.setAttribute("aria-label", "Ketuk kue keberuntungan 3 kali");
-
-  const cookieArt = el("div", "dzili-cookie-art", "🥠");
-  const cookieTapHint = el("div", "dzili-cookie-tap-hint", "Ketuk kuenya 3x untuk membuka isi");
-  const cookieDots = el("div", "dzili-cookie-dots");
-  const dotEls = [0, 1, 2].map(() => el("span", "dzili-cookie-dot"));
-  dotEls.forEach((d) => cookieDots.appendChild(d));
-  cookieStage.append(cookieArt, cookieTapHint, cookieDots);
-
-  const fortuneBox = el("div", "dzili-fortune-box");
-  fortuneBox.hidden = true;
-  const fortuneText = el("p", "dzili-fortune-text");
-  const nextCookieBtn = el("button", "dzili-btn-mini", "Kue Berikutnya");
-  nextCookieBtn.type = "button";
-  nextCookieBtn.hidden = true;
-  fortuneBox.append(fortuneText, nextCookieBtn);
-
-  cookieCard.append(el("h4", "dzili-fcs-sub", "Kue Keberuntungan • Pojok Istirahat"), cookieHead, cookieStage, fortuneBox);
-
-  const historyCard = el("div", "dzili-fcs-history-card");
-  historyCard.appendChild(el("h4", "dzili-fcs-sub", "Riwayat Sesi Terbaru"));
-  const historyList = el("div", "dzili-fcs-history-list");
-  historyCard.appendChild(historyList);
-
-  const noteCard = el("div", "dzili-fcs-note-card");
-  const noteHead = el("div", "dzili-fcs-sec-head");
-  noteHead.append(el("h4", "dzili-fcs-sub", "Coretan Cepat"), el("span", "", "Tersimpan otomatis"));
-  const noteArea = el("textarea", "dzili-textarea");
-  noteArea.rows = 3;
-  noteArea.placeholder = "Tulis rumus singkat, ide, atau pengingat kilat...";
-  noteArea.value = state.quickNote;
-  noteArea.addEventListener("input", () => {
-    state.quickNote = cleanText(noteArea.value, 2000);
-    saveFocusState(state);
-  });
-  noteCard.append(noteHead, noteArea);
-
-  function fmtClock(sec) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-
-  function pauseTimer() {
-    if (timerId) {
-      clearInterval(timerId);
-      timerId = null;
-    }
-    startBtn.textContent = "Mulai";
-  }
-
-  function completeSession() {
-    const dzFirst = state.sessions && state.sessions[0];
-    setTimeout(() => {
-      try {
-        const s0 = state.sessions && state.sessions[0];
-        if (s0 && s0 !== dzFirst) {
-          window.dispatchEvent(new CustomEvent("dzili:maskot", { detail: { type: "focus", minutes: s0.minutes } }));
-        }
-      } catch {}
-    }, 60);
-    pauseTimer();
-    const curMode = MODES[modeIdx];
-    const today = todayISO();
-    const nowTime = new Date().toTimeString().slice(0, 5);
-
-    if (curMode.key === "focus") {
-      state.dailyMinutes[today] = (state.dailyMinutes[today] || 0) + curMode.minutes;
-      updateStreakOnComplete(state, today);
-    }
-
-    state.sessions.unshift({
-      id: `ses_${Date.now()}`,
-      mode: curMode.label,
-      minutes: curMode.minutes,
-      date: today,
-      time: nowTime
-    });
-    state.sessions = state.sessions.slice(0, 30);
-    saveFocusState(state);
-    remainingSec = curMode.minutes * 60;
-    renderAll();
-  }
-
-  function startTimer() {
-    if (timerId) return;
-    startBtn.textContent = "Jeda";
-    timerId = setInterval(() => {
-      remainingSec -= 1;
-      if (remainingSec <= 0) {
+    const handleVisibilityOrFocus = () => {
+      if (!isRunning) return;
+      const left = syncRemainingFromClock();
+      if (left <= 0) {
         completeSession();
       } else {
         renderTimer();
       }
-    }, 1000);
-  }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
 
-  startBtn.addEventListener("click", () => {
-    if (timerId) pauseTimer();
-    else startTimer();
-  });
-
-  resetBtn.addEventListener("click", () => {
-    pauseTimer();
-    remainingSec = MODES[modeIdx].minutes * 60;
-    renderTimer();
-  });
-
-  function triggerCookieTap() {
+function triggerCookieTap() {
     cookieStage.classList.remove("is-wobble");
     void cookieStage.offsetWidth;
     cookieStage.classList.add("is-wobble");
@@ -658,6 +628,15 @@ export function mountFocusProductivity(hostEl) {
     renderStatsAndChart();
     renderHistory();
   }
+
+    if (isRunning) {
+      const left = syncRemainingFromClock();
+      if (left <= 0) {
+        completeSession();
+      } else {
+        startTimer();
+      }
+    }
 
   hostEl.append(sumStrip, timerCard, chartCard, historyCard, noteCard);
   renderAll();

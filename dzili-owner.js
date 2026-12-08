@@ -1,4 +1,4 @@
-import { loadDziliPrefs, saveDziliPrefs } from "./pengaturan-dzili.js?v=64";
+import { loadDziliPrefs, saveDziliPrefs } from "./pengaturan-dzili.js?v=53";
 
 const OWNER_SALT = "a9eb81bc3786b264feac0034e863647d";
 const OWNER_HASH = "e019f46ec16ad26a6149ea6ba1dd8cdd52e9163ec56a406353891863aaca77a2";
