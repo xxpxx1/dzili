@@ -376,7 +376,7 @@ function buildCookie() {
       resetStage();
     }
   };
-  import("./fokus-produktivitas.js?v=56")
+  import("./fokus-produktivitas.js?v=57")
     .then((mod) => {
       if (!mod || !mod.dziliFortune) throw new Error("API kue tidak ditemukan");
       api = mod.dziliFortune;
