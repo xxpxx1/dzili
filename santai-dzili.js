@@ -95,6 +95,16 @@ function injectStyle() {
 .dzs-day.today{border-color:var(--primary,#DD3163)}
 .dzs-day.sel{background:var(--primary-soft,rgba(255,162,191,.3))}
 .dzs-day:disabled{opacity:.3;cursor:default}
+.dzs-hud{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted,#845666)}
+.dzs-play{position:relative;height:300px;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#fff7fa 0%,#ffe9f0 100%);border:1px solid var(--border,#f1c0d0);touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.dzs-play.playing{touch-action:none}
+.dzs-item{position:absolute;top:0;left:0;font-size:26px;line-height:1;will-change:transform;pointer-events:none}
+.dzs-me{position:absolute;bottom:6px;left:50%;width:64px;height:66px;margin-left:-32px;will-change:transform;pointer-events:none}
+.dzs-me svg{width:100%;height:100%;display:block;overflow:visible}
+.dzs-over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;background:rgba(255,255,255,.85)}
+.dzs-over[hidden]{display:none}
+.dzs-pop{position:absolute;font-weight:700;font-size:15px;pointer-events:none;animation:dzs-up .7s ease-out forwards}
+@keyframes dzs-up{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-26px)}}
 @media (prefers-reduced-motion:reduce){.dzs-in{transition:none}.dzs-orb{transition:none!important}}
 `;
   document.head.appendChild(s);
@@ -551,6 +561,188 @@ function buildMood() {
   return { card, refresh };
 }
 
+const CATCH_KEY = "dzili_catch_v1";
+const CATCH_DUR = 40;
+const ME_SVG = '<svg viewBox="-60 -86 120 142" aria-hidden="true">' +
+  '<path d="M0 -42 Q0 -50 2 -58" fill="none" stroke="#4F9A74" stroke-width="3" stroke-linecap="round"/>' +
+  '<path d="M2 -58 q-16 0 -20 -14 q16 -2 20 14z" fill="#8CC9A8" stroke="#4F9A74" stroke-width="1.5" stroke-linejoin="round"/>' +
+  '<path d="M2 -58 q14 -2 18 -16 q-16 0 -18 16z" fill="#8CC9A8" stroke="#4F9A74" stroke-width="1.5" stroke-linejoin="round"/>' +
+  '<ellipse cx="-16" cy="44" rx="9" ry="5" fill="#FF6E97" stroke="#DD3163" stroke-width="2"/>' +
+  '<ellipse cx="16" cy="44" rx="9" ry="5" fill="#FF6E97" stroke="#DD3163" stroke-width="2"/>' +
+  '<ellipse cx="0" cy="0" rx="46" ry="42" fill="#FFA2BF" stroke="#DD3163" stroke-width="2"/>' +
+  '<circle cx="-16" cy="-4" r="4.5" fill="#3B1724"/><circle cx="16" cy="-4" r="4.5" fill="#3B1724"/>' +
+  '<circle cx="-14.5" cy="-5.5" r="1.5" fill="#fff"/><circle cx="17.5" cy="-5.5" r="1.5" fill="#fff"/>' +
+  '<ellipse cx="-28" cy="8" rx="7" ry="4.5" fill="#FF6E97"/><ellipse cx="28" cy="8" rx="7" ry="4.5" fill="#FF6E97"/>' +
+  '<path d="M-7 8 Q0 15 7 8" fill="none" stroke="#3B1724" stroke-width="2.5" stroke-linecap="round"/></svg>';
+
+function catchLoad() {
+  try {
+    const p = JSON.parse(localStorage.getItem(CATCH_KEY) || "{}") || {};
+    return { best: Math.max(0, Number(p.best) || 0), plays: Math.max(0, Number(p.plays) || 0) };
+  } catch {
+    return { best: 0, plays: 0 };
+  }
+}
+function catchSave(c) {
+  try { localStorage.setItem(CATCH_KEY, JSON.stringify(c)); } catch {}
+}
+
+function buildCatch() {
+  const rec = catchLoad();
+  const card = h("section", "dzs-card");
+  const hud = h("div", "dzs-hud");
+  const scoreEl = h("span");
+  const timeEl = h("span");
+  const bestEl = h("span");
+  hud.append(scoreEl, timeEl, bestEl);
+  const area = h("div", "dzs-play");
+  area.setAttribute("role", "button");
+  area.setAttribute("aria-label", "Area permainan Tangkap Kelopak");
+  const me = h("div", "dzs-me");
+  me.innerHTML = ME_SVG;
+  const over = h("div", "dzs-over");
+  const overText = h("p", "dzs-sub", "Geser jarimu di area ini untuk menggerakkan Dzili. Tangkap \u{1F338} (+1) dan \u2B50 (+3), hindari \u{1F342} (\u22122). Satu ronde " + CATCH_DUR + " detik.");
+  const startBtn = h("button", "dzs-btn dzs-main", "Mulai");
+  startBtn.type = "button";
+  over.append(overText, startBtn);
+  area.append(me, over);
+  card.append(h("h3", "dzs-title", "Tangkap kelopak"), hud, area);
+
+  let running = false;
+  let raf = 0;
+  let last = 0;
+  let score = 0;
+  let elapsed = 0;
+  let spawnT = 0;
+  let W = 0;
+  let H = 0;
+  let x = 0;
+  let tx = 0;
+  let items = [];
+
+  const renderHud = () => {
+    scoreEl.textContent = "Skor: " + score;
+    timeEl.textContent = "Waktu: " + Math.ceil(Math.max(0, CATCH_DUR - elapsed)) + " d";
+    bestEl.textContent = "Rekor: " + rec.best;
+  };
+  const clearItems = () => {
+    items.forEach((i) => i.el.remove());
+    items = [];
+  };
+  const popText = (txt, px, py, color) => {
+    const p = h("span", "dzs-pop", txt);
+    p.style.left = px + "px";
+    p.style.top = py + "px";
+    p.style.color = color;
+    area.appendChild(p);
+    setTimeout(() => p.remove(), 750);
+  };
+  const spawn = () => {
+    const r = Math.random();
+    const kind = r < 0.6 ? "petal" : r < 0.78 ? "star" : "leaf";
+    const emo = kind === "petal" ? "\u{1F338}" : kind === "star" ? "\u2B50" : "\u{1F342}";
+    const el = h("span", "dzs-item", emo);
+    area.appendChild(el);
+    const base = 90 + Math.random() * 70 + elapsed * 3;
+    items.push({ el, kind, x: 20 + Math.random() * Math.max(10, W - 40), y: -30, v: kind === "star" ? base * 1.35 : base });
+  };
+  const collect = (it) => {
+    let d = 1;
+    let color = "#DD3163";
+    if (it.kind === "star") { d = 3; color = "#B8860B"; }
+    if (it.kind === "leaf") { d = -2; color = "#6b5b3a"; }
+    score = Math.max(0, score + d);
+    popText((d > 0 ? "+" : "\u2212") + Math.abs(d), it.x - 8, it.y - 6, color);
+    if (d < 0) {
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch {}
+    }
+  };
+  const endGame = (finished) => {
+    if (!running) return;
+    running = false;
+    area.classList.remove("playing");
+    cancelAnimationFrame(raf);
+    clearItems();
+    if (finished) {
+      rec.plays += 1;
+      const best = score > rec.best;
+      if (best) rec.best = score;
+      catchSave(rec);
+      overText.textContent = (best ? "Rekor baru! " : "Selesai! ") + "Skormu " + score + ".";
+      startBtn.textContent = "Main lagi";
+    } else {
+      elapsed = 0;
+      overText.textContent = "Permainan dihentikan. Tekan Mulai untuk main lagi.";
+      startBtn.textContent = "Mulai";
+    }
+    over.hidden = false;
+    renderHud();
+  };
+  const frame = (ts) => {
+    if (!running) return;
+    if (!card.isConnected || !area.getClientRects().length || document.hidden) { endGame(false); return; }
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000));
+    last = ts;
+    elapsed += dt;
+    x += (tx - x) * Math.min(1, dt * 14);
+    me.style.transform = "translateX(" + (x - W / 2) + "px)";
+    spawnT -= dt;
+    if (spawnT <= 0) {
+      spawn();
+      spawnT = Math.max(0.35, 0.9 - elapsed * 0.012);
+    }
+    const meTop = H - 72;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      it.y += it.v * dt;
+      it.el.style.transform = "translate(" + (it.x - 13) + "px," + it.y + "px)";
+      if (it.y + 26 >= meTop + 8 && it.y <= meTop + 48 && Math.abs(it.x - x) < 36) {
+        collect(it);
+        it.el.remove();
+        items.splice(i, 1);
+      } else if (it.y > H) {
+        it.el.remove();
+        items.splice(i, 1);
+      }
+    }
+    renderHud();
+    if (elapsed >= CATCH_DUR) { endGame(true); return; }
+    raf = requestAnimationFrame(frame);
+  };
+  const start = () => {
+    W = area.clientWidth;
+    H = area.clientHeight;
+    score = 0;
+    elapsed = 0;
+    spawnT = 0.3;
+    x = tx = W / 2;
+    me.style.transform = "translateX(0px)";
+    clearItems();
+    over.hidden = true;
+    running = true;
+    area.classList.add("playing");
+    renderHud();
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  };
+  const setTarget = (e) => {
+    const r = area.getBoundingClientRect();
+    tx = Math.min(W - 32, Math.max(32, e.clientX - r.left));
+  };
+  area.addEventListener("pointerdown", (e) => {
+    if (!running) return;
+    setTarget(e);
+    try { area.setPointerCapture(e.pointerId); } catch {}
+  });
+  area.addEventListener("pointermove", (e) => {
+    if (running && (e.pointerType !== "mouse" || e.buttons)) setTarget(e);
+  });
+  startBtn.addEventListener("click", start);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) endGame(false); });
+  renderHud();
+  return { card, stop: () => endGame(false) };
+}
+
 export function mountSantai(panel) {
   injectStyle();
   const state = load();
@@ -558,10 +750,10 @@ export function mountSantai(panel) {
   const wrap = h("div", "dzs-wrap");
   const head = h("section", "dzs-card");
   head.append(h("h2", "dzs-title", "Santai"), h("p", "dzs-sub", "Waktunya istirahat. Tidak ada yang dinilai di sini."));
-  const breath = buildBreath(state);
+  const game = buildCatch();
   const cookie = buildCookie();
   const mood = buildMood();
-  wrap.append(head, cookie.card, mood.card, buildMemory(state), breath.card);
+  wrap.append(head, cookie.card, mood.card, buildMemory(state), game.card);
   panel.appendChild(wrap);
-  return { refresh() { breath.stop(); cookie.refresh(); mood.refresh(); } };
+  return { refresh() { game.stop(); cookie.refresh(); mood.refresh(); } };
 }

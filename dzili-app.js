@@ -8,7 +8,7 @@ import { createSettingsModal, loadDziliPrefs } from "./pengaturan-dzili.js?v=57"
 
 function mountSantaiLazy(panel) {
   let inner = null;
-  import("./santai-dzili.js?v=57")
+  import("./santai-dzili.js?v=58")
     .then((m) => { inner = m.mountSantai(panel); })
     .catch(() => { panel.textContent = "Tab Santai gagal dimuat. Coba muat ulang halaman."; });
   return { refresh() { if (inner && typeof inner.refresh === "function") inner.refresh(); } };
