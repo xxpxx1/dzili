@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FFE8EF">
   <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';">
   <title>Dzili — Ruang Belajar</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./dzili-unified.css?v=55">
+  <link rel="stylesheet" href="./dzili-unified.css?v=56">
 </head>
 <body class="dzili-body">
   <section id="dziliLandingView" class="lp-light-shell">
@@ -39,7 +40,7 @@
             </div>
           </div>
           <div class="lp-hero-media">
-            <img src="./hero-dzili.png?v=55" alt="Dzili Ruang Belajar" class="lp-hero-photo" />
+            <img src="./hero-dzili.png?v=56" alt="Dzili Ruang Belajar" class="lp-hero-photo" />
           </div>
         </div>
       </div>
@@ -101,7 +102,7 @@
   <div id="dzili-root" style="display:none;"></div>
 
   <script type="module">
-    import { mountDziliWorkspace } from "./dzili-app.js?v=55";
+    import { mountDziliWorkspace } from "./dzili-app.js?v=56";
 
     const FORMULAS = [
       { title: "Identitas Euler", expr: "e^(iπ) + 1 = 0", cat: "Analisis", meaning: "Lima konstanta fundamental dalam satu persamaan", note: "“Menghubungkan e, i, π, 1, dan 0 secara harmonis.”" },
@@ -172,7 +173,7 @@
     renderFormula();
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=55").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=56").catch(() => {});
     }
   </script>
 </body>

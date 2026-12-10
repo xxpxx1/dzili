@@ -118,6 +118,23 @@ function persist(skipCloud = false) {
   renderBento();
   if (!skipCloud && syncCfg.cloudUrl) { clearTimeout(pushTimer); pushTimer = setTimeout(() => pushToCloud(), 700); }
 }
+function escHtml(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+function isAllowedSyncUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || '').trim());
+    if (u.protocol !== 'https:') return false;
+    return /\.(firebaseio\.com|firebasedatabase\.app)$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
 function getEndpoint() {
   const base = (syncCfg.cloudUrl || '').trim().replace(/\/+$/, '');
   const room = (syncCfg.roomId || 'dzili-01').trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'dzili-01';
@@ -151,20 +168,32 @@ function checkIncomingLinks() {
   const hash = window.location.hash; if (!hash) return;
   try {
     if (hash.startsWith('#sync=')) {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
       const cfg = JSON.parse(decodeURIComponent(atob(hash.slice(6))));
-      if (cfg.url) {
-        syncCfg = { cloudUrl: cfg.url, roomId: cfg.room || 'dzili-01' };
-        localStorage.setItem('dzili_sync_cfg', JSON.stringify(syncCfg));
-        history.replaceState(null, '', window.location.pathname + window.location.search);
-        setTimeout(() => { pullFromCloud(true); alert('Sinkronisasi 2 HP berhasil terhubung!'); }, 300);
+      if (cfg && isAllowedSyncUrl(cfg.url)) {
+        const cleanRoom = String(cfg.room || 'dzili-01').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'dzili-01';
+        if (confirm(`Hubungkan sinkronisasi Dzili ke room "${cleanRoom}"?`)) {
+          syncCfg = { cloudUrl: String(cfg.url).trim().replace(/\/+$/, ''), roomId: cleanRoom };
+          localStorage.setItem('dzili_sync_cfg', JSON.stringify(syncCfg));
+          setTimeout(() => { pullFromCloud(true); alert('Sinkronisasi 2 HP berhasil terhubung!'); }, 300);
+        }
       }
     } else if (hash.startsWith('#gift=')) {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
       const p = JSON.parse(decodeURIComponent(atob(hash.slice(6))));
-      if (p.msg) state.bannerMsg = p.msg;
-      if (p.fortune !== undefined) state.customFortune = p.fortune;
-      if (p.vTitle) state.voucher = { title: p.vTitle, desc: p.vDesc || 'Hadiah spesial buat kamu!', claimed: false };
-      persist(); history.replaceState(null, '', window.location.pathname + window.location.search);
-      setTimeout(() => alert('Ada pesan & kejutan baru buat kamu di Dzili!'), 350);
+      if (p && typeof p === 'object') {
+        if (typeof p.msg === 'string' && p.msg.trim()) state.bannerMsg = p.msg.trim().slice(0, 180);
+        if (typeof p.fortune === 'string') state.customFortune = p.fortune.trim().slice(0, 300);
+        if (typeof p.vTitle === 'string' && p.vTitle.trim()) {
+          state.voucher = {
+            title: p.vTitle.trim().slice(0, 80),
+            desc: typeof p.vDesc === 'string' && p.vDesc.trim() ? p.vDesc.trim().slice(0, 180) : 'Hadiah spesial buat kamu!',
+            claimed: false
+          };
+        }
+        persist();
+        setTimeout(() => alert('Ada pesan & kejutan baru buat kamu di Dzili!'), 350);
+      }
     }
   } catch (e) {}
 }
@@ -201,7 +230,7 @@ function renderVoucher() {
   const box = document.getElementById('voucherContainer');
   if (!state.voucher || !state.voucher.title) { box.innerHTML = ''; return; }
   const v = state.voucher;
-  box.innerHTML = `<div class="voucher-card ${v.claimed ? 'claimed' : ''}"><div class="voucher-info"><h4>${v.title}</h4><p>${v.desc}</p></div><button class="claim-btn" onclick="toggleClaimVoucher()">${v.claimed ? 'Sudah Diklaim' : 'Klaim'}</button></div>`;
+  box.innerHTML = `<div class="voucher-card ${v.claimed ? 'claimed' : ''}"><div class="voucher-info"><h4>${escHtml(v.title)}</h4><p>${escHtml(v.desc)}</p></div><button class="claim-btn" onclick="toggleClaimVoucher()">${v.claimed ? 'Sudah Diklaim' : 'Klaim'}</button></div>`;
 }
 function toggleClaimVoucher() { if (!state.voucher) return; state.voucher.claimed = !state.voucher.claimed; persist(); renderVoucher(); }
 
@@ -278,7 +307,7 @@ function renderJadwal() {
   if (isCloudBooting) { list.innerHTML = renderSkeletonCards(2); return; }
   const items = state.jadwal.filter(i => i.hari === selectedDay).sort((a, b) => a.jam.localeCompare(b.jam));
   if (!items.length) { list.innerHTML = renderEmptyState(`Kosong di Hari ${selectedDay}`, "Nikmati waktu istirahatmu atau cicil materi kuliah."); return; }
-  list.innerHTML = items.map(i => `<div class="timeline-item"><div class="timeline-track"><div class="timeline-dot"></div><div class="timeline-line"></div></div><div class="card"><div class="card-main"><span class="badge">${i.jam}</span>${i.remind ? ` <span class="badge done">🔔 ${i.remind}m</span>` : ''}<div class="card-title">${i.matkul}</div><div class="card-meta">${i.ruang || '-'}</div></div><div class="card-actions"><button class="icon-act" onclick="exportJadwalIcs(${i.id})" title="Alarm Kalender">${ICO_CAL}</button><button class="icon-act" onclick="editJadwal(${i.id})" title="Edit">${ICO_EDIT}</button><button class="icon-act danger" onclick="deleteJadwal(${i.id})" title="Hapus">${ICO_DEL}</button></div></div></div>`).join('');
+  list.innerHTML = items.map(i => `<div class="timeline-item"><div class="timeline-track"><div class="timeline-dot"></div><div class="timeline-line"></div></div><div class="card"><div class="card-main"><span class="badge">${i.jam}</span>${i.remind ? ` <span class="badge done">🔔 ${i.remind}m</span>` : ''}<div class="card-title">${escHtml(i.matkul)}</div><div class="card-meta">${escHtml(i.ruang || '-')}</div></div><div class="card-actions"><button class="icon-act" onclick="exportJadwalIcs(${i.id})" title="Alarm Kalender">${ICO_CAL}</button><button class="icon-act" onclick="editJadwal(${i.id})" title="Edit">${ICO_EDIT}</button><button class="icon-act danger" onclick="deleteJadwal(${i.id})" title="Hapus">${ICO_DEL}</button></div></div></div>`).join('');
 }
 function openAddJadwal() { editingJadwalId = null; document.getElementById('modalJadwalTitle').textContent = 'Tambah Mata Kuliah'; document.getElementById('inputHari').value = selectedDay; document.getElementById('inputMatkul').value = ''; document.getElementById('inputJam').value = ''; document.getElementById('inputRuang').value = ''; document.getElementById('inputJadwalRemind').value = '15'; openModal('modal-jadwal'); }
 function editJadwal(id) { const i = state.jadwal.find(x => x.id === id); if (!i) return; editingJadwalId = id; document.getElementById('modalJadwalTitle').textContent = 'Edit Mata Kuliah'; document.getElementById('inputHari').value = i.hari; document.getElementById('inputMatkul').value = i.matkul; document.getElementById('inputJam').value = i.jam; document.getElementById('inputRuang').value = i.ruang || ''; document.getElementById('inputJadwalRemind').value = String(i.remind || 0); openModal('modal-jadwal'); }
@@ -587,7 +616,7 @@ function renderUjian() {
   const list = document.getElementById('ujianList'), sorted = [...state.ujian].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
   if (!sorted.length) { list.innerHTML = renderEmptyState("Belum Ada Jadwal Ujian", "Tambahkan jadwal UTS/UAS agar hitung mundurnya aktif."); return; }
   const today = new Date(); today.setHours(0,0,0,0);
-  list.innerHTML = sorted.map(u => { const diff = Math.round((new Date(u.tanggal + 'T00:00:00') - today) / 86400000); let bt = `H-${diff} (${u.tanggal})`, bc = ''; if (diff < 0) { bt = 'Selesai'; bc = 'done'; } else if (diff === 0) { bt = 'HARI INI!'; bc = 'urgent'; } else if (diff <= 3) { bt = `H-${diff} • Segera!`; bc = 'soon'; } return `<div class="card tugas-card"><div class="card-main"><span class="badge ${bc}">${bt}</span><div class="card-title">${u.nama}</div><div class="card-meta">${u.info || '-'}</div></div><div class="card-actions"><button class="icon-act" onclick="editUjian(${u.id})" title="Edit">${ICO_EDIT}</button><button class="icon-act danger" onclick="deleteUjian(${u.id})" title="Hapus">${ICO_DEL}</button></div></div>`; }).join('');
+  list.innerHTML = sorted.map(u => { const diff = Math.round((new Date(u.tanggal + 'T00:00:00') - today) / 86400000); let bt = `H-${diff} (${u.tanggal})`, bc = ''; if (diff < 0) { bt = 'Selesai'; bc = 'done'; } else if (diff === 0) { bt = 'HARI INI!'; bc = 'urgent'; } else if (diff <= 3) { bt = `H-${diff} • Segera!`; bc = 'soon'; } return `<div class="card tugas-card"><div class="card-main"><span class="badge ${bc}">${bt}</span><div class="card-title">${escHtml(u.nama)}</div><div class="card-meta">${escHtml(u.info || '-')}</div></div><div class="card-actions"><button class="icon-act" onclick="editUjian(${u.id})" title="Edit">${ICO_EDIT}</button><button class="icon-act danger" onclick="deleteUjian(${u.id})" title="Hapus">${ICO_DEL}</button></div></div>`; }).join('');
 }
 function openAddUjian() { editingUjianId = null; document.getElementById('modalUjianTitle').textContent = 'Tambah Jadwal Ujian'; document.getElementById('inputUjianNama').value = ''; document.getElementById('inputUjianTanggal').value = ''; document.getElementById('inputUjianInfo').value = ''; openModal('modal-ujian'); }
 function editUjian(id) { const u = state.ujian.find(x => x.id === id); if (!u) return; editingUjianId = id; document.getElementById('modalUjianTitle').textContent = 'Edit Jadwal Ujian'; document.getElementById('inputUjianNama').value = u.nama; document.getElementById('inputUjianTanggal').value = u.tanggal; document.getElementById('inputUjianInfo').value = u.info || ''; openModal('modal-ujian'); }
@@ -603,7 +632,7 @@ function deleteUjian(id) { state.ujian = state.ujian.filter(u => u.id !== id); p
 const GRADES = [{ label: 'A (4.0)', val: 4.0 }, { label: 'AB (3.5)', val: 3.5 }, { label: 'B (3.0)', val: 3.0 }, { label: 'BC (2.5)', val: 2.5 }, { label: 'C (2.0)', val: 2.0 }, { label: 'D (1.0)', val: 1.0 }, { label: 'E (0.0)', val: 0.0 }];
 function renderGpa() {
   let sks = 0, pts = 0;
-  document.getElementById('gpaRowsContainer').innerHTML = state.gpaCourses.map(c => { const s = Number(c.sks)||0, g = Number(c.grade)||0; sks += s; pts += s * g; return `<div class="gpa-row"><input type="text" value="${c.name}" placeholder="Matkul" onchange="updateGpa(${c.id},'name',this.value)" /><input type="number" min="1" max="6" value="${c.sks}" onchange="updateGpa(${c.id},'sks',this.value)" /><select onchange="updateGpa(${c.id},'grade',this.value)">${GRADES.map(x => `<option value="${x.val}" ${Number(c.grade)===x.val?'selected':''}>${x.label}</option>`).join('')}</select><button class="icon-act danger" style="width:30px;height:30px;" onclick="deleteGpaRow(${c.id})" title="Hapus">${ICO_DEL}</button></div>`; }).join('');
+  document.getElementById('gpaRowsContainer').innerHTML = state.gpaCourses.map(c => { const s = Number(c.sks)||0, g = Number(c.grade)||0; sks += s; pts += s * g; return `<div class="gpa-row"><input type="text" value="${escHtml(c.name)}" placeholder="Matkul" onchange="updateGpa(${c.id},'name',this.value)" /><input type="number" min="1" max="6" value="${c.sks}" onchange="updateGpa(${c.id},'sks',this.value)" /><select onchange="updateGpa(${c.id},'grade',this.value)">${GRADES.map(x => `<option value="${x.val}" ${Number(c.grade)===x.val?'selected':''}>${x.label}</option>`).join('')}</select><button class="icon-act danger" style="width:30px;height:30px;" onclick="deleteGpaRow(${c.id})" title="Hapus">${ICO_DEL}</button></div>`; }).join('');
   document.getElementById('totalSksText').textContent = sks; document.getElementById('ipsResultText').textContent = sks > 0 ? (pts / sks).toFixed(2) : '0.00';
 }
 function addGpaRow() { state.gpaCourses.push({ id: Date.now(), name: '', sks: 3, grade: 4.0 }); persist(); renderGpa(); }
@@ -685,7 +714,7 @@ function triggerReminderAlert(title, body) {
   playSoftChime();
   const toast = document.getElementById('remindToast');
   if (toast) {
-    toast.innerHTML = `<div><strong>🔔 ${title}</strong><span>${body}</span></div><button onclick="document.getElementById('remindToast').classList.remove('show')">Oke</button>`;
+    toast.innerHTML = `<div><strong>🔔 ${escHtml(title)}</strong><span>${escHtml(body)}</span></div><button onclick="document.getElementById('remindToast').classList.remove('show')">Oke</button>`;
     toast.classList.add('show');
   }
   if ('Notification' in window && Notification.permission === 'granted') {
