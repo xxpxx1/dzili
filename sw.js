@@ -1,4 +1,4 @@
-const CACHE_NAME = "dzili-v58";
+const CACHE_NAME = "dzili-v59";
 const ASSETS = [
   "./",
   "./index.html",
@@ -22,7 +22,27 @@ const ASSETS = [
   "./fokus-dzili.css",
   "./akademik-semester.js",
   "./akademik-dzili.css",
-  "./hero-dzili.png"
+  "./hero-dzili.png",
+  "./src/math-bridge.js",
+  "./src/storage/sanitizer.js",
+  "./src/export/block-rasterizer.js",
+  "./src/math-graph/index.js",
+  "./src/math-graph/parser.js",
+  "./src/math-graph/analyzer.js",
+  "./src/math-graph/canvas-renderer.js",
+  "./src/math-graph/graph-block-ui.js",
+  "./src/math-3d/index.js",
+  "./src/math-3d/shapes.js",
+  "./src/math-3d/canvas-3d-renderer.js",
+  "./src/math-3d/shape-3d-block-ui.js",
+  "./src/math-stats/index.js",
+  "./src/math-stats/stats-math.js",
+  "./src/math-stats/canvas-stats-renderer.js",
+  "./src/math-stats/stats-block-ui.js",
+  "./src/math-sketch/index.js",
+  "./src/math-sketch/stroke-simplifier.js",
+  "./src/math-sketch/canvas-sketch-renderer.js",
+  "./src/math-sketch/sketch-block-ui.js"
 ];
 
 self.addEventListener("install", (event) => {
