@@ -372,21 +372,30 @@ function pickNextFortuneIndex(totalLen) {
     if (raw) deckData = JSON.parse(raw);
   } catch {}
 
-  let order = Array.isArray(deckData?.order)
-    ? deckData.order.filter((n) => Number.isInteger(n) && n >= 0 && n < safeLen)
+  const rawOrder = Array.isArray(deckData?.order) ? deckData.order : [];
+  let order = [...new Set(rawOrder.filter((n) => Number.isInteger(n) && n >= 0 && n < safeLen))];
+  let cursor = Number.isInteger(deckData?.cursor) && deckData.cursor >= 0 ? deckData.cursor : 0;
+  let recent = Array.isArray(deckData?.recent)
+    ? deckData.recent.filter((n) => Number.isInteger(n) && n >= 0 && n < safeLen)
     : [];
-  let cursor = Number.isInteger(deckData?.cursor) ? deckData.cursor : 0;
 
   if (order.length !== safeLen || cursor >= order.length) {
-    order = buildShuffledDeck(safeLen);
+    const prevTail = order.slice(Math.max(0, cursor - 15), cursor);
+    const keepRecent = new Set([...recent, ...prevTail].slice(-Math.min(15, Math.floor(safeLen / 2))));
+    const fresh = buildShuffledDeck(safeLen);
+    const head = fresh.filter((n) => !keepRecent.has(n));
+    const tail = fresh.filter((n) => keepRecent.has(n));
+    order = [...head, ...tail];
     cursor = 0;
+    recent = [...keepRecent];
   }
 
   const chosenIdx = order[cursor];
   cursor += 1;
+  recent = [...recent.filter((n) => n !== chosenIdx), chosenIdx].slice(-Math.min(15, Math.floor(safeLen / 2)));
 
   try {
-    localStorage.setItem(FORTUNE_DECK_KEY, JSON.stringify({ order, cursor }));
+    localStorage.setItem(FORTUNE_DECK_KEY, JSON.stringify({ order, cursor, recent }));
   } catch {}
 
   return chosenIdx;
@@ -756,6 +765,7 @@ export function mountFocusProductivity(hostEl) {
 
 // API kecil untuk tab Santai (kue keberuntungan)
 export const dziliFortune = {
+  items: FORTUNES,
   seed() {
     const s = loadFocusState();
     return { slot: s.cookieSession, left: s.cookiesLeft };

@@ -1,9 +1,26 @@
 import { sanitizeMathBlock } from './storage/sanitizer.js';
-import { GraphBlockUI } from './math-graph/index.js';
-import { Shape3DBlockUI, SHAPE_META } from './math-3d/index.js';
-import { StatsBlockUI } from './math-stats/index.js';
-import { SketchBlockUI } from './math-sketch/index.js';
-import { rasterizeMathBlock } from './export/block-rasterizer.js';
+
+let graphModPromise = null;
+let shape3dModPromise = null;
+let statsModPromise = null;
+let sketchModPromise = null;
+let rasterModPromise = null;
+
+const loadGraphMod = () => (graphModPromise ||= import('./math-graph/index.js'));
+const load3DMod = () => (shape3dModPromise ||= import('./math-3d/index.js'));
+const loadStatsMod = () => (statsModPromise ||= import('./math-stats/index.js'));
+const loadSketchMod = () => (sketchModPromise ||= import('./math-sketch/index.js'));
+const loadRasterMod = () => (rasterModPromise ||= import('./export/block-rasterizer.js'));
+
+const SHAPE_LABELS = {
+  cube: 'Kubus',
+  cuboid: 'Balok',
+  cylinder: 'Tabung',
+  cone: 'Kerucut',
+  sphere: 'Bola',
+  pyramid: 'Limas',
+  prism: 'Prisma'
+};
 
 const MATH_TOOLS = {
   math_graph: {
@@ -77,7 +94,7 @@ export function sanitizeBlocksArray(rawList) {
 export function describeMathBlock(block) {
   if (!block) return '';
   if (block.type === 'math_3d') {
-    const label = SHAPE_META[block.data?.shape]?.label || 'Bangun 3D';
+    const label = SHAPE_LABELS[block.data?.shape] || 'Bangun 3D';
     return `3D: ${label}`;
   }
   return MATH_TOOLS[block.type]?.badge || 'Visual Matematika';
@@ -93,7 +110,6 @@ export function createMathToolsPanel({ getFolder, getBlocks, setBlocks }) {
   const listEl = document.createElement('div');
   listEl.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
 
-  // Adapter sesi ringan agar keempat BlockUI bisa menyimpan perubahan ke state modal Binder
   const sessionAdapter = {
     updateBlock(blockId, patch) {
       const currentList = getBlocks();
@@ -186,17 +202,31 @@ export function createMathToolsPanel({ getFolder, getBlocks, setBlocks }) {
       head.append(tag, removeBtn);
 
       const mount = document.createElement('div');
+      mount.textContent = 'Memuat kanvas...';
+      mount.style.cssText = 'font-size:12px;color:#94a3b8;padding:12px;text-align:center;';
       card.append(head, mount);
       listEl.appendChild(card);
 
       if (blk.type === 'math_graph') {
-        new GraphBlockUI(mount, blk, sessionAdapter);
+        loadGraphMod().then(({ GraphBlockUI }) => {
+          mount.style.cssText = '';
+          new GraphBlockUI(mount, blk, sessionAdapter);
+        });
       } else if (blk.type === 'math_3d') {
-        new Shape3DBlockUI(mount, blk, sessionAdapter);
+        load3DMod().then(({ Shape3DBlockUI }) => {
+          mount.style.cssText = '';
+          new Shape3DBlockUI(mount, blk, sessionAdapter);
+        });
       } else if (blk.type === 'math_stats') {
-        new StatsBlockUI(mount, blk, sessionAdapter);
+        loadStatsMod().then(({ StatsBlockUI }) => {
+          mount.style.cssText = '';
+          new StatsBlockUI(mount, blk, sessionAdapter);
+        });
       } else if (blk.type === 'math_sketch') {
-        new SketchBlockUI(mount, blk, sessionAdapter);
+        loadSketchMod().then(({ SketchBlockUI }) => {
+          mount.style.cssText = '';
+          new SketchBlockUI(mount, blk, sessionAdapter);
+        });
       }
     });
   }
@@ -209,11 +239,30 @@ export function createMathToolsPanel({ getFolder, getBlocks, setBlocks }) {
   return { toolbar, listEl, sync };
 }
 
-export function renderNoteToJpegDataUrl(note) {
+function loadImageElement(dataUrl) {
+  return new Promise((resolve) => {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    const timer = setTimeout(() => resolve(null), 4000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = dataUrl;
+  });
+}
+
+export async function renderNoteToJpegDataUrl(note) {
   const width = 800;
   const padX = 44;
   const contentW = width - padX * 2;
-  const dpr = 2;
 
   const measure = document.createElement('canvas').getContext('2d');
   const wrapLines = (text, font, maxW) => {
@@ -227,10 +276,23 @@ export function renderNoteToJpegDataUrl(note) {
       let line = '';
       for (const w of para.split(/\s+/)) {
         const test = line ? `${line} ${w}` : w;
-        if (measure.measureText(test).width <= maxW) line = test;
-        else {
+        if (measure.measureText(test).width <= maxW) {
+          line = test;
+        } else {
           if (line) out.push(line);
-          line = w;
+          if (measure.measureText(w).width <= maxW) {
+            line = w;
+          } else {
+            let chunk = '';
+            for (const ch of w) {
+              if (measure.measureText(chunk + ch).width <= maxW) chunk += ch;
+              else {
+                if (chunk) out.push(chunk);
+                chunk = ch;
+              }
+            }
+            line = chunk;
+          }
         }
       }
       if (line) out.push(line);
@@ -238,30 +300,55 @@ export function renderNoteToJpegDataUrl(note) {
     return out;
   };
 
-  let y = 46;
   const titleLines = wrapLines(note.title || 'Catatan Binder', '700 24px system-ui, sans-serif', contentW);
-  y += 26 + titleLines.length * 32 + 16;
-
   const bodyLines = note.body ? wrapLines(note.body, '15px system-ui, sans-serif', contentW) : [];
-  if (bodyLines.length) y += bodyLines.length * 23 + 16;
+  const ocrLines = note.ocr ? wrapLines(note.ocr, '14px system-ui, sans-serif', contentW) : [];
 
+  const rawBlocks = sanitizeBlocksArray(note.mathBlocks);
   const visuals = [];
-  for (const blk of sanitizeBlocksArray(note.mathBlocks)) {
-    const c = rasterizeMathBlock(blk, contentW, 380);
-    if (c) {
-      const h = Math.round((c.height / c.width) * contentW);
-      visuals.push({ canvas: c, h, label: describeMathBlock(blk) });
-      y += h + 30;
+  if (rawBlocks.length > 0) {
+    const { rasterizeMathBlock } = await loadRasterMod();
+    for (const blk of rawBlocks) {
+      const c = rasterizeMathBlock(blk, contentW, 380);
+      if (c) {
+        const h = Math.round((c.height / c.width) * contentW);
+        visuals.push({ canvas: c, h, label: describeMathBlock(blk) });
+      }
     }
   }
 
-  const ocrLines = note.ocr ? wrapLines(note.ocr, '14px system-ui, sans-serif', contentW) : [];
-  if (ocrLines.length) y += 26 + ocrLines.length * 21 + 16;
+  const attachedImg = await loadImageElement(note.imageData);
+  let photoBox = null;
+  if (attachedImg && attachedImg.naturalWidth > 0 && attachedImg.naturalHeight > 0) {
+    let imgW = contentW;
+    let imgH = Math.round((attachedImg.naturalHeight / attachedImg.naturalWidth) * imgW);
+    const maxImgH = 920;
+    if (imgH > maxImgH) {
+      const s = maxImgH / imgH;
+      imgH = maxImgH;
+      imgW = Math.round(imgW * s);
+    }
+    photoBox = {
+      img: attachedImg,
+      x: padX + Math.round((contentW - imgW) / 2),
+      w: imgW,
+      h: imgH
+    };
+  }
 
-  const totalH = Math.max(280, y + 28);
+  let estY = 46 + 28 + titleLines.length * 32 + 14;
+  if (bodyLines.length) estY += bodyLines.length * 23 + 14;
+  for (const v of visuals) estY += v.h + 34;
+  if (photoBox) estY += 10 + photoBox.h + 28;
+  if (ocrLines.length) estY += 22 + ocrLines.length * 21 + 14;
+  const totalH = Math.max(280, estY + 20);
+
+  const maxCanvasPx = 10000;
+  const dpr = totalH * 2 > maxCanvasPx ? Math.max(1, maxCanvasPx / totalH) : 2;
+
   const out = document.createElement('canvas');
-  out.width = width * dpr;
-  out.height = totalH * dpr;
+  out.width = Math.round(width * dpr);
+  out.height = Math.round(totalH * dpr);
   const ctx = out.getContext('2d');
   ctx.scale(dpr, dpr);
 
@@ -272,7 +359,7 @@ export function renderNoteToJpegDataUrl(note) {
   ctx.fillStyle = '#ec3a68';
   ctx.font = '700 12px system-ui, sans-serif';
   ctx.fillText(`Folder: ${note.folder || 'Umum'} • ${note.updatedAt || ''}`, padX, curY);
-  curY += 26;
+  curY += 28;
 
   ctx.fillStyle = '#2b1420';
   ctx.font = '700 24px system-ui, sans-serif';
@@ -280,7 +367,14 @@ export function renderNoteToJpegDataUrl(note) {
     ctx.fillText(ln, padX, curY);
     curY += 32;
   });
-  curY += 10;
+
+  ctx.strokeStyle = '#f5c7d6';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, curY - 16);
+  ctx.lineTo(padX + contentW, curY - 16);
+  ctx.stroke();
+  curY += 14;
 
   if (bodyLines.length) {
     ctx.fillStyle = '#1e293b';
@@ -289,37 +383,58 @@ export function renderNoteToJpegDataUrl(note) {
       ctx.fillText(ln, padX, curY);
       curY += 23;
     });
-    curY += 12;
+    curY += 14;
   }
 
   for (const v of visuals) {
     ctx.drawImage(v.canvas, padX, curY, contentW, v.h);
     ctx.strokeStyle = '#f5c7d6';
+    ctx.lineWidth = 1;
     ctx.strokeRect(padX, curY, contentW, v.h);
     ctx.fillStyle = '#64748b';
     ctx.font = '600 11px system-ui, sans-serif';
-    ctx.fillText(v.label, padX, curY + v.h + 14);
-    curY += v.h + 30;
+    ctx.fillText(v.label, padX, curY + v.h + 16);
+    curY += v.h + 34;
+  }
+
+  if (photoBox) {
+    ctx.fillStyle = '#ec3a68';
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.fillText('Lampiran Foto:', padX, curY);
+    curY += 10;
+    ctx.drawImage(photoBox.img, photoBox.x, curY, photoBox.w, photoBox.h);
+    ctx.strokeStyle = '#f5c7d6';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(photoBox.x, curY, photoBox.w, photoBox.h);
+    curY += photoBox.h + 28;
   }
 
   if (ocrLines.length) {
     ctx.fillStyle = '#ec3a68';
     ctx.font = '700 12px system-ui, sans-serif';
     ctx.fillText('Hasil Scan OCR:', padX, curY);
-    curY += 20;
+    curY += 22;
     ctx.fillStyle = '#334155';
     ctx.font = '14px system-ui, sans-serif';
     ocrLines.forEach((ln) => {
       ctx.fillText(ln, padX, curY);
       curY += 21;
     });
+    curY += 14;
   }
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText('Dzili Binder', padX, totalH - 12);
 
   return out.toDataURL('image/jpeg', 0.9);
 }
 
-export function appendMathBlocksToPrintDoc(doc, rawBlocks) {
+export async function appendMathBlocksToPrintDoc(doc, rawBlocks) {
   const blocks = sanitizeBlocksArray(rawBlocks);
+  if (!blocks.length) return;
+
+  const { rasterizeMathBlock } = await loadRasterMod();
   for (const blk of blocks) {
     const canvas = rasterizeMathBlock(blk, 680, 380);
     if (!canvas) continue;

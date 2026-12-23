@@ -271,6 +271,31 @@ function buildBreath(state) {
 
 const COOKIE_KEY = "dzili_cookie_v1";
 
+function injectPatchStyle() {
+  if (document.getElementById("dzs-patch-style")) return;
+  const st = document.createElement("style");
+  st.id = "dzs-patch-style";
+  st.textContent = [
+    ".dzs-tag{display:inline-block;width:fit-content;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#ffe4ee;color:#c81e53}",
+    ".dzs-cookie-meta{font-size:11px;color:#7a4960;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}",
+    ".dzs-link-btn{border:0;background:transparent;color:#c81e53;font-size:11px;font-weight:700;cursor:pointer;text-decoration:underline;padding:0}",
+    ".dzs-game-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}",
+    ".dzs-game-chip{padding:6px 11px;border-radius:999px;border:1px solid #f1c0d0;background:#fff;color:#5c3246;font-size:12px;font-weight:600;cursor:pointer}",
+    ".dzs-game-chip.on{background:#dd3163;border-color:#dd3163;color:#fff}",
+    ".dzs-game-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}",
+    ".dzs-game-slot{display:grid;gap:0}",
+    ".dzs-game-slot>.dzs-card{margin:0}"
+  ].join("\n");
+  document.head.appendChild(st);
+}
+
+function cookieDayKey() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 function cookieSlot() {
   return new Date().getHours() < 15 ? "Sesi Pagi\u2013Siang" : "Sesi Sore\u2013Malam";
 }
@@ -278,14 +303,17 @@ function clampLeft(v) {
   return Math.max(0, Math.min(3, Math.round(Number(v))));
 }
 function loadCookie(api) {
+  const day = cookieDayKey();
   const slot = cookieSlot();
   try {
     const raw = localStorage.getItem(COOKIE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
       if (p && typeof p === "object") {
-        if (p.slot === slot && Number.isFinite(Number(p.left))) return { slot, left: clampLeft(p.left) };
-        return { slot, left: 3 };
+        if (p.day === day && p.slot === slot && Number.isFinite(Number(p.left))) {
+          return { day, slot, left: clampLeft(p.left) };
+        }
+        return { day, slot, left: 3 };
       }
     }
   } catch {}
@@ -294,18 +322,27 @@ function loadCookie(api) {
     const s = api && typeof api.seed === "function" ? api.seed() : null;
     if (s && s.slot === slot && Number.isFinite(Number(s.left))) left = clampLeft(s.left);
   } catch {}
-  return { slot, left };
+  return { day, slot, left };
 }
 function saveCookie(c) {
-  try { localStorage.setItem(COOKIE_KEY, JSON.stringify({ slot: c.slot, left: c.left })); } catch {}
+  try { localStorage.setItem(COOKIE_KEY, JSON.stringify({ day: c.day, slot: c.slot, left: c.left })); } catch {}
 }
 
 function buildCookie() {
+  injectPatchStyle();
   const card = h("section", "dzs-card");
   const head = h("div", "dzs-row");
   const slotEl = h("span", "dzs-sub");
   const quotaEl = h("strong", "dzs-quota");
   head.append(slotEl, quotaEl);
+
+  const metaRow = h("div", "dzs-cookie-meta");
+  const progressEl = h("span", "", "Koleksi terbuka: memuat...");
+  const resetDeckBtn = h("button", "dzs-link-btn", "Acak ulang koleksi");
+  resetDeckBtn.type = "button";
+  resetDeckBtn.hidden = true;
+  metaRow.append(progressEl, resetDeckBtn);
+
   const stage = h("button", "dzs-cookie");
   stage.type = "button";
   stage.setAttribute("aria-label", "Ketuk kue keberuntungan 3 kali");
@@ -316,33 +353,59 @@ function buildCookie() {
   dotEls.forEach((d) => dots.appendChild(d));
   stage.append(art, hint, dots);
   stage.disabled = true;
+
   const box = h("div", "dzs-fortune");
   box.hidden = true;
+  const tagEl = h("span", "dzs-tag");
+  tagEl.hidden = true;
   const text = h("p", "dzs-fortune-text");
   const nextBtn = h("button", "dzs-btn", "Kue berikutnya");
   nextBtn.type = "button";
   nextBtn.hidden = true;
-  box.append(text, nextBtn);
-  card.append(h("h3", "dzs-title", "Kue keberuntungan"), head, stage, box);
+  box.append(tagEl, text, nextBtn);
+  card.append(h("h3", "dzs-title", "Kue keberuntungan"), head, metaRow, stage, box);
 
   let api = null;
-  let c = { slot: cookieSlot(), left: 3 };
+  let bank = null;
+  let c = { day: cookieDayKey(), slot: cookieSlot(), left: 3 };
   let taps = 0;
   slotEl.textContent = c.slot;
+
+  const showProgress = () => {
+    if (!bank) return;
+    const p = bank.getProgress();
+    progressEl.textContent = `Koleksi unik terbuka: ${p.opened}/${p.total} materi`;
+    resetDeckBtn.hidden = p.opened < 5;
+  };
   const showHead = () => {
     slotEl.textContent = c.slot;
     quotaEl.textContent = "Sisa sesi ini: " + c.left + "/3 kue";
+    showProgress();
   };
   const resetStage = () => {
     taps = 0;
     art.textContent = "\u{1F960}";
     dotEls.forEach((d) => d.classList.remove("on"));
     stage.classList.toggle("empty", c.left <= 0);
-    hint.textContent = c.left > 0 ? "Ketuk kuenya 3x untuk membuka isi" : "Kuota kue di sesi ini sudah habis. Coba lagi di sesi berikutnya!";
+    hint.textContent = c.left > 0
+      ? "Ketuk kuenya 3x untuk membuka isi"
+      : "Kuota kue di sesi ini sudah habis. Coba lagi di sesi berikutnya!";
   };
+
+  resetDeckBtn.addEventListener("click", () => {
+    if (!bank) return;
+    bank.reset();
+    showProgress();
+    hint.textContent = c.left > 0 ? "Urutan koleksi diacak ulang. Ketuk kuenya 3x!" : hint.textContent;
+  });
+
   stage.addEventListener("click", () => {
-    if (!api || !box.hidden) return;
-    if (c.slot !== cookieSlot()) { c = loadCookie(api); showHead(); resetStage(); }
+    if (!bank || !box.hidden) return;
+    if (c.day !== cookieDayKey() || c.slot !== cookieSlot()) {
+      c = loadCookie(api);
+      showHead();
+      resetStage();
+    }
     stage.classList.remove("wobble");
     void stage.offsetWidth;
     stage.classList.add("wobble");
@@ -350,52 +413,68 @@ function buildCookie() {
     taps += 1;
     dotEls.forEach((d, i) => d.classList.toggle("on", i < taps));
     if (taps < 3) { hint.textContent = "Ketuk lagi " + (3 - taps) + "x (" + taps + "/3)"; return; }
-    let msg = "";
-    try { msg = api.next(); } catch { msg = ""; }
-    if (!msg) {
+
+    let picked = null;
+    try { picked = bank.next(); } catch { picked = null; }
+    if (!picked || !picked.text) {
       taps = 0;
       dotEls.forEach((d) => d.classList.remove("on"));
       hint.textContent = "Kue gagal dibuka. Coba lagi.";
       return;
     }
+
     c.left = Math.max(0, c.left - 1);
     saveCookie(c);
     taps = 0;
     art.textContent = "\u2728";
-    hint.textContent = "Kue terbuka!";
-    text.textContent = msg;
+    hint.textContent = picked.cycleReset ? "Semua koleksi habis dibuka, siklus baru dimulai!" : "Kue terbuka!";
+    if (picked.tag) {
+      tagEl.textContent = picked.tag;
+      tagEl.hidden = false;
+    } else {
+      tagEl.hidden = true;
+    }
+    text.textContent = picked.text;
     try { window.dispatchEvent(new CustomEvent("dzili:maskot", { detail: { type: "cookie" } })); } catch {}
     box.hidden = false;
     nextBtn.hidden = c.left <= 0;
     showHead();
   });
+
   nextBtn.addEventListener("click", () => {
     if (c.left <= 0) return;
     box.hidden = true;
     nextBtn.hidden = true;
     resetStage();
   });
+
   const refresh = () => {
-    if (!api) return;
-    const prevSlot = c.slot;
+    if (!bank) return;
+    const prevKey = `${c.day}|${c.slot}`;
     c = loadCookie(api);
     showHead();
-    if (c.slot !== prevSlot || box.hidden) {
+    if (`${c.day}|${c.slot}` !== prevKey || box.hidden) {
       box.hidden = true;
       nextBtn.hidden = true;
       resetStage();
     }
   };
-  import("./fokus-produktivitas.js?v=57")
-    .then((mod) => {
-      if (!mod || !mod.dziliFortune) throw new Error("API kue tidak ditemukan");
+
+  Promise.all([
+    import("./fokus-produktivitas.js?v=58"),
+    import("./src/fortune-bank.js")
+  ])
+    .then(([mod, bankMod]) => {
+      if (!mod || !mod.dziliFortune || !bankMod?.createFortuneBank) throw new Error("API kue tidak ditemukan");
       api = mod.dziliFortune;
+      bank = bankMod.createFortuneBank(Array.isArray(api.items) ? api.items : []);
       c = loadCookie(api);
       showHead();
       stage.disabled = false;
       resetStage();
     })
     .catch(() => { hint.textContent = "Kue belum bisa dimuat. Muat ulang halaman."; });
+
   return { card, refresh };
 }
 
@@ -743,6 +822,109 @@ function buildCatch() {
   return { card, stop: () => endGame(false) };
 }
 
+const GAME_PICK_KEY = "dzili_santai_game_v1";
+
+function buildGameHub(state) {
+  injectPatchStyle();
+  const wrap = h("section", "dzs-card");
+  wrap.style.display = "grid";
+  wrap.style.gap = "10px";
+
+  const head = h("div", "dzs-game-head");
+  head.append(h("h3", "dzs-title", "Pilih Game Santai"));
+  const shuffleBtn = h("button", "dzs-btn", "Acak Game");
+  shuffleBtn.type = "button";
+  head.appendChild(shuffleBtn);
+
+  const bar = h("div", "dzs-game-bar");
+  const slot = h("div", "dzs-game-slot");
+  wrap.append(head, bar, slot);
+
+  const GAMES = [
+    { id: "catch", label: "Tangkap Kelopak", build: () => buildCatch() },
+    { id: "memory", label: "Memory Match", build: () => ({ card: buildMemory(state), stop() {} }) },
+    { id: "g2048", label: "2048 Mini", extra: true },
+    { id: "ttt", label: "Tic-Tac-Toe", extra: true },
+    { id: "pattern", label: "Tebak Pola", extra: true },
+    { id: "qmath", label: "Hitung Cepat", extra: true }
+  ];
+
+  let extraPromise = null;
+  const loadExtras = () => (extraPromise ||= import("./src/santai-games.js").then((m) => m.EXTRA_GAMES || []));
+
+  let activeId = "catch";
+  try {
+    const saved = localStorage.getItem(GAME_PICK_KEY);
+    if (saved && GAMES.some((g) => g.id === saved)) activeId = saved;
+  } catch {}
+
+  let activeGame = null;
+  let token = 0;
+
+  const chipBtns = GAMES.map((g) => {
+    const b = h("button", "dzs-game-chip", g.label);
+    b.type = "button";
+    b.addEventListener("click", () => switchTo(g.id));
+    bar.appendChild(b);
+    return { id: g.id, b };
+  });
+
+  const syncChips = () => {
+    chipBtns.forEach(({ id, b }) => b.classList.toggle("on", id === activeId));
+  };
+
+  async function switchTo(id) {
+    const def = GAMES.find((g) => g.id === id) || GAMES[0];
+    activeId = def.id;
+    token += 1;
+    const myToken = token;
+    try { localStorage.setItem(GAME_PICK_KEY, activeId); } catch {}
+    syncChips();
+
+    if (activeGame && typeof activeGame.stop === "function") {
+      try { activeGame.stop(); } catch {}
+    }
+    activeGame = null;
+    slot.textContent = "";
+
+    if (!def.extra) {
+      activeGame = def.build();
+      slot.appendChild(activeGame.card);
+      return;
+    }
+
+    const loading = h("p", "dzs-sub", `Memuat ${def.label}...`);
+    slot.appendChild(loading);
+    try {
+      const extras = await loadExtras();
+      if (myToken !== token) return;
+      const found = extras.find((e) => e.id === def.id);
+      if (!found) throw new Error("Game tidak ditemukan");
+      slot.textContent = "";
+      activeGame = found.build();
+      slot.appendChild(activeGame.card);
+    } catch {
+      if (myToken === token) loading.textContent = "Game belum bisa dimuat. Coba muat ulang halaman.";
+    }
+  }
+
+  shuffleBtn.addEventListener("click", () => {
+    const others = GAMES.filter((g) => g.id !== activeId);
+    const pick = others[Math.floor(Math.random() * others.length)];
+    if (pick) switchTo(pick.id);
+  });
+
+  switchTo(activeId);
+  return {
+    card: wrap,
+    stop() {
+      if (activeGame && typeof activeGame.stop === "function") {
+        try { activeGame.stop(); } catch {}
+      }
+    }
+  };
+}
+
 export function mountSantai(panel) {
   injectStyle();
   const state = load();
@@ -750,10 +932,10 @@ export function mountSantai(panel) {
   const wrap = h("div", "dzs-wrap");
   const head = h("section", "dzs-card");
   head.append(h("h2", "dzs-title", "Santai"), h("p", "dzs-sub", "Waktunya istirahat. Tidak ada yang dinilai di sini."));
-  const game = buildCatch();
+  const gameHub = buildGameHub(state);
   const cookie = buildCookie();
   const mood = buildMood();
-  wrap.append(head, cookie.card, mood.card, buildMemory(state), game.card);
+  wrap.append(head, cookie.card, mood.card, gameHub.card);
   panel.appendChild(wrap);
-  return { refresh() { game.stop(); cookie.refresh(); mood.refresh(); } };
+  return { refresh() { gameHub.stop(); cookie.refresh(); mood.refresh(); } };
 }

@@ -1,14 +1,14 @@
 import { mountScheduleDashboard } from "./jadwal-dashboard.js";
 import { mountTaskProductivity } from "./tugas-produktivitas.js?v=57";
 import { mountBinderLibrary } from "./binder-library.js?v=57";
-import { mountFocusProductivity } from "./fokus-produktivitas.js?v=57";
+import { mountFocusProductivity } from "./fokus-produktivitas.js?v=58";
 import { mountAcademicSemester } from "./akademik-semester.js";
 import { createScientificCalculatorModal } from "./kalkulator-ilmiah.js";
 import { createSettingsModal, loadDziliPrefs } from "./pengaturan-dzili.js?v=57";
 
 function mountSantaiLazy(panel) {
   let inner = null;
-  import("./santai-dzili.js?v=58")
+  import("./santai-dzili.js?v=59")
     .then((m) => { inner = m.mountSantai(panel); })
     .catch(() => { panel.textContent = "Tab Santai gagal dimuat. Coba muat ulang halaman."; });
   return { refresh() { if (inner && typeof inner.refresh === "function") inner.refresh(); } };

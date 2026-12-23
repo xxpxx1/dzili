@@ -1,18 +1,26 @@
 import { runSafeOCR } from "./binder-ocr.js?v=57";
-import {
-  sanitizeBlocksArray,
-  describeMathBlock,
-  createMathToolsPanel,
-  renderNoteToJpegDataUrl,
-  appendMathBlocksToPrintDoc
-} from "./src/math-bridge.js";
+
+let mathBridgePromise = null;
+function loadMathBridge() {
+  if (!mathBridgePromise) {
+    mathBridgePromise = import("./src/math-bridge.js");
+  }
+  return mathBridgePromise;
+}
 
 const DB_NAME = "dzili_binder_v2";
 const DB_VERSION = 1;
 const STORE = "notes";
+const DRAFT_KEY = "dzili_bdr_draft_v1";
 
 export const FOLDERS = ["Kalkulus", "Aljabar", "Statistika", "Geometri", "Analisis", "Umum"];
 const SYMBOLS = ["∫", "∬", "∑", "∏", "∂", "∇", "Δ", "∞", "→", "lim", "dx", "dy", "≈", "≠"];
+const BLOCK_BADGE_LABELS = {
+  math_graph: "Grafik Fungsi",
+  math_3d: "Bangun 3D",
+  math_stats: "Statistika",
+  math_sketch: "Papan Sketsa"
+};
 
 function cleanText(val, max = 12000) {
   if (typeof val !== "string") return "";
@@ -22,6 +30,35 @@ function cleanText(val, max = 12000) {
 function normFolder(f) {
   const s = cleanText(f, 40);
   return FOLDERS.includes(s) ? s : "Umum";
+}
+
+function saveDraft(draft) {
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, savedAt: Date.now() }));
+  } catch {
+    // Abaikan jika penyimpanan sesi penuh/dibatasi
+  }
+}
+
+function loadDraft() {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    if (Date.now() - (parsed.savedAt || 0) > 30 * 60 * 1000) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearDraft() {
+  try {
+    sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Abaikan
+  }
 }
 
 function openDB() {
@@ -53,7 +90,7 @@ async function loadNotes() {
             title: cleanText(x.title, 150) || "Catatan",
             body: cleanText(x.body, 15000),
             ocr: cleanText(x.ocr, 10000),
-            mathBlocks: sanitizeBlocksArray(x.mathBlocks),
+            mathBlocks: Array.isArray(x.mathBlocks) ? x.mathBlocks.filter((b) => b && typeof b.type === "string") : [],
             favorite: Boolean(x.favorite),
             hasImage: Boolean(x.hasImage || (typeof x.imageData === "string" && x.imageData.startsWith("data:image/"))),
             imageData: typeof x.imageData === "string" && x.imageData.startsWith("data:image/") ? x.imageData : "",
@@ -142,17 +179,21 @@ function compressImageToDataUrl(file, maxWidth = 1280, quality = 0.85) {
 }
 
 function dataUrlToJpegBlob(dataUrl) {
-  const parts = String(dataUrl || "").split(",");
-  if (parts.length < 2) return null;
-  const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
-  const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
-  const binStr = atob(parts[1]);
-  const len = binStr.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i += 1) {
-    bytes[i] = binStr.charCodeAt(i);
+  try {
+    const parts = String(dataUrl || "").split(",");
+    if (parts.length < 2) return null;
+    const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+    const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+    const binStr = atob(parts[1]);
+    const len = binStr.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i += 1) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
   }
-  return new Blob([bytes], { type: mime });
 }
 
 function triggerBlobDownload(blob, filename) {
@@ -169,14 +210,28 @@ function triggerBlobDownload(blob, filename) {
   return true;
 }
 
-export function downloadNoteImage(note) {
+export async function downloadNoteImage(note) {
   if (!note) return false;
   const safeName = (note.title || "catatan-binder")
     .toLowerCase()
     .replace(/[^a-z0-9-_]+/gi, "-")
     .replace(/^-+|-+$/g, "") || "catatan-binder";
 
-  const sourceDataUrl = note.imageData || renderNoteToJpegDataUrl(note);
+  const hasRichContent = Boolean(
+    (note.body && note.body.trim()) ||
+    (note.ocr && note.ocr.trim()) ||
+    (Array.isArray(note.mathBlocks) && note.mathBlocks.length > 0)
+  );
+
+  // Gabungkan teks, visual matematika, foto, dan OCR jika ada catatan tertulis
+  let sourceDataUrl = "";
+  if (hasRichContent || !note.imageData) {
+    const bridge = await loadMathBridge();
+    sourceDataUrl = await bridge.renderNoteToJpegDataUrl(note);
+  } else {
+    sourceDataUrl = note.imageData;
+  }
+
   const blob = dataUrlToJpegBlob(sourceDataUrl);
   if (blob) {
     return triggerBlobDownload(blob, `${safeName}.jpg`);
@@ -190,7 +245,7 @@ export function downloadNoteImage(note) {
   return true;
 }
 
-export function exportNoteToPDF(note) {
+export async function exportNoteToPDF(note) {
   const win = window.open("", "_blank", "width=780,height=900");
   if (!win) return;
   const doc = win.document;
@@ -216,7 +271,11 @@ export function exportNoteToPDF(note) {
   bodyPre.textContent = note.body || "(Tidak ada isi catatan)";
 
   doc.body.append(meta, h1, bodyPre);
-  appendMathBlocksToPrintDoc(doc, note.mathBlocks);
+
+  if (note.mathBlocks && note.mathBlocks.length > 0) {
+    const bridge = await loadMathBridge();
+    await bridge.appendMathBlocksToPrintDoc(doc, note.mathBlocks);
+  }
 
   let imgReady = Promise.resolve();
   if (note.imageData) {
@@ -264,6 +323,7 @@ export function mountBinderLibrary(hostEl) {
   let pendingImageFlag = false;
   let pendingImageData = "";
   let pendingMathBlocks = [];
+  let mathPanelInstance = null;
 
   hostEl.textContent = "";
   hostEl.className = "dzili-bdr-wrap";
@@ -344,8 +404,70 @@ export function mountBinderLibrary(hostEl) {
     statusNote
   );
 
+  // Pratinjau lampiran foto di dalam editor agar catatan & foto bisa disimpan bersama
+  const photoPreviewBox = document.createElement("div");
+  photoPreviewBox.hidden = true;
+  photoPreviewBox.style.cssText =
+    "background:#ffffff;border:1px solid #f5c7d6;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;";
+
+  const photoPreviewHead = document.createElement("div");
+  photoPreviewHead.style.cssText =
+    "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+
+  const photoPreviewLabel = document.createElement("span");
+  photoPreviewLabel.textContent = "Lampiran Foto Terpasang";
+  photoPreviewLabel.style.cssText = "font-size:12px;font-weight:700;color:#ec3a68;";
+
+  const removePhotoBtn = document.createElement("button");
+  removePhotoBtn.type = "button";
+  removePhotoBtn.className = "dzili-btn-mini";
+  removePhotoBtn.textContent = "Hapus Foto";
+  removePhotoBtn.addEventListener("click", () => {
+    pendingImageData = "";
+    pendingImageFlag = false;
+    renderPhotoPreview();
+    statusNote.textContent = "Lampiran foto dihapus dari draf.";
+  });
+
+  photoPreviewHead.append(photoPreviewLabel, removePhotoBtn);
+
+  const photoPreviewImg = document.createElement("img");
+  photoPreviewImg.alt = "Pratinjau lampiran foto";
+  photoPreviewImg.style.cssText =
+    "width:100%;max-height:180px;object-fit:contain;border-radius:8px;background:#fff5f8;display:block;";
+
+  photoPreviewBox.append(photoPreviewHead, photoPreviewImg);
+
+  function renderPhotoPreview() {
+    if (pendingImageData) {
+      photoPreviewImg.src = pendingImageData;
+      photoPreviewBox.hidden = false;
+    } else {
+      photoPreviewImg.removeAttribute("src");
+      photoPreviewBox.hidden = true;
+    }
+  }
+
+  function snapshotDraft() {
+    if (editor.hidden || editingId) return;
+    const hasSomething =
+      titleInput.value.trim() ||
+      bodyArea.value.trim() ||
+      ocrArea.value.trim() ||
+      pendingMathBlocks.length > 0;
+    if (!hasSomething) return;
+    saveDraft({
+      folder: folderSelect.value,
+      title: titleInput.value,
+      body: bodyArea.value,
+      ocr: ocrArea.value,
+      mathBlocks: pendingMathBlocks
+    });
+  }
+
   cameraBtn.addEventListener("click", () => {
     ocrSourceBox.hidden = true;
+    snapshotDraft();
     photoOnlyInput.click();
   });
 
@@ -358,14 +480,17 @@ export function mountBinderLibrary(hostEl) {
 
   ocrFromCamBtn.addEventListener("click", () => {
     ocrSourceBox.hidden = true;
+    snapshotDraft();
     ocrCameraInput.click();
   });
 
   ocrFromGalleryBtn.addEventListener("click", () => {
     ocrSourceBox.hidden = true;
+    snapshotDraft();
     ocrGalleryInput.click();
   });
 
+  // Foto langsung dilampirkan ke draf tanpa menutup editor
   photoOnlyInput.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -379,10 +504,11 @@ export function mountBinderLibrary(hostEl) {
       return;
     }
 
-    statusNote.textContent = "Menyiapkan foto catatan...";
+    statusNote.textContent = "Menyiapkan lampiran foto...";
     try {
       pendingImageData = await compressImageToDataUrl(file);
       pendingImageFlag = true;
+      renderPhotoPreview();
     } catch {
       statusNote.textContent = "Gagal memproses foto.";
       return;
@@ -392,34 +518,8 @@ export function mountBinderLibrary(hostEl) {
       const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
       titleInput.value = `Potret Catatan (${nowStr})`;
     }
-
-    const record = {
-      id: editingId || `bdr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      folder: normFolder(folderSelect.value),
-      title: cleanText(titleInput.value, 150) || "Potret Catatan",
-      body: cleanText(bodyArea.value, 15000),
-      ocr: cleanText(ocrArea.value, 10000),
-      mathBlocks: sanitizeBlocksArray(pendingMathBlocks),
-      favorite: editingId ? Boolean(notes.find((n) => n.id === editingId)?.favorite) : false,
-      hasImage: true,
-      imageData: pendingImageData,
-      updatedAt: new Date().toISOString().slice(0, 10)
-    };
-
-    try {
-      await putNote(record);
-      notes = await loadNotes();
-      editingId = null;
-      pendingImageFlag = false;
-      pendingImageData = "";
-      pendingMathBlocks = [];
-      editor.hidden = true;
-      ocrSourceBox.hidden = true;
-      statusNote.textContent = "Foto .jpg tersimpan di Binder. Tekan Unduh di kartu untuk menyimpan ke perangkat.";
-      render();
-    } catch {
-      statusNote.textContent = "Foto siap, tekan Simpan ke Binder untuk menyimpan.";
-    }
+    snapshotDraft();
+    statusNote.textContent = "Foto terlampir! Lengkapi catatan lalu tekan Simpan ke Binder.";
   });
 
   async function handleOcrFile(e) {
@@ -433,14 +533,17 @@ export function mountBinderLibrary(hostEl) {
     pendingImageFlag = true;
     try {
       pendingImageData = await compressImageToDataUrl(file);
+      renderPhotoPreview();
     } catch {
       pendingImageData = "";
+      renderPhotoPreview();
     }
     statusNote.textContent = "Memindai teks OCR...";
     const res = await runSafeOCR(file, "ind+eng");
     if (res && res.text) {
       ocrArea.value = res.text;
     }
+    snapshotDraft();
     statusNote.textContent = res?.message || "Proses OCR selesai.";
   }
 
@@ -455,6 +558,10 @@ export function mountBinderLibrary(hostEl) {
   ocrArea.rows = 2;
   ocrArea.placeholder = "Hasil scan OCR (bisa diedit atau dilengkapi manual)...";
 
+  titleInput.addEventListener("input", snapshotDraft);
+  bodyArea.addEventListener("input", snapshotDraft);
+  ocrArea.addEventListener("input", snapshotDraft);
+
   const snippetBar = el("div", "dzili-bdr-snippets");
 
   function insertSnippet(snippet) {
@@ -462,6 +569,7 @@ export function mountBinderLibrary(hostEl) {
     const end = bodyArea.selectionEnd ?? bodyArea.value.length;
     bodyArea.value = bodyArea.value.slice(0, start) + snippet + bodyArea.value.slice(end);
     bodyArea.focus();
+    snapshotDraft();
   }
 
   [
@@ -476,16 +584,30 @@ export function mountBinderLibrary(hostEl) {
     snippetBar.appendChild(b);
   });
 
-  const mathPanel = createMathToolsPanel({
-    getFolder: () => folderSelect.value,
-    getBlocks: () => pendingMathBlocks,
-    setBlocks: (next) => {
-      pendingMathBlocks = next;
+  const mathToolbarSlot = document.createElement("div");
+  const mathListSlot = document.createElement("div");
+
+  async function ensureMathPanel() {
+    const bridge = await loadMathBridge();
+    if (!mathPanelInstance) {
+      mathPanelInstance = bridge.createMathToolsPanel({
+        getFolder: () => folderSelect.value,
+        getBlocks: () => pendingMathBlocks,
+        setBlocks: (next) => {
+          pendingMathBlocks = next;
+          snapshotDraft();
+        }
+      });
+      mathToolbarSlot.appendChild(mathPanelInstance.toolbar);
+      mathListSlot.appendChild(mathPanelInstance.listEl);
     }
-  });
+    pendingMathBlocks = bridge.sanitizeBlocksArray(pendingMathBlocks);
+    mathPanelInstance.sync();
+  }
 
   folderSelect.addEventListener("change", () => {
-    mathPanel.sync();
+    if (mathPanelInstance) mathPanelInstance.sync();
+    snapshotDraft();
   });
 
   const saveBtn = el("button", "dzili-btn-primary", "Simpan ke Binder");
@@ -498,10 +620,11 @@ export function mountBinderLibrary(hostEl) {
     titleInput,
     toolRow,
     ocrSourceBox,
+    photoPreviewBox,
     snippetBar,
-    mathPanel.toolbar,
+    mathToolbarSlot,
     bodyArea,
-    mathPanel.listEl,
+    mathListSlot,
     ocrArea,
     saveBtn,
     cancelBtn
@@ -511,23 +634,42 @@ export function mountBinderLibrary(hostEl) {
 
   function openEditor(item = null) {
     editingId = item ? item.id : null;
-    pendingImageFlag = Boolean(item?.hasImage || item?.imageData);
+    pendingImageFlag = Boolean(item?.imageData);
     pendingImageData = item?.imageData || "";
-    pendingMathBlocks = sanitizeBlocksArray(item?.mathBlocks);
+    pendingMathBlocks = Array.isArray(item?.mathBlocks) ? [...item.mathBlocks] : [];
     folderSelect.value = item?.folder || (activeFolder !== "Semua" ? activeFolder : "Kalkulus");
     titleInput.value = item?.title || "";
     bodyArea.value = item?.body || "";
     ocrArea.value = item?.ocr || "";
     statusNote.textContent = "";
-    mathPanel.sync();
+    ocrSourceBox.hidden = true;
+
+    if (!item) {
+      const draft = loadDraft();
+      if (draft) {
+        folderSelect.value = normFolder(draft.folder || folderSelect.value);
+        titleInput.value = draft.title || "";
+        bodyArea.value = draft.body || "";
+        ocrArea.value = draft.ocr || "";
+        pendingMathBlocks = Array.isArray(draft.mathBlocks) ? [...draft.mathBlocks] : [];
+        statusNote.textContent = "Draf catatan sebelumnya dipulihkan.";
+      }
+    }
+
+    renderPhotoPreview();
     editor.hidden = false;
     titleInput.focus();
+    ensureMathPanel();
   }
 
   newBtn.addEventListener("click", () => openEditor(null));
   cancelBtn.addEventListener("click", () => {
     editingId = null;
+    pendingImageFlag = false;
+    pendingImageData = "";
     pendingMathBlocks = [];
+    renderPhotoPreview();
+    clearDraft();
     editor.hidden = true;
   });
 
@@ -538,12 +680,18 @@ export function mountBinderLibrary(hostEl) {
 
   editor.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const title = cleanText(titleInput.value, 150) || "Catatan";
+    const title = cleanText(titleInput.value, 150) || (pendingImageData ? "Potret Catatan" : "Catatan");
     const body = cleanText(bodyArea.value, 15000);
     const ocr = cleanText(ocrArea.value, 10000);
     const folder = normFolder(folderSelect.value);
     const updatedAt = new Date().toISOString().slice(0, 10);
     const existing = editingId ? notes.find((n) => n.id === editingId) : null;
+
+    let cleanBlocks = pendingMathBlocks;
+    if (cleanBlocks.length > 0) {
+      const bridge = await loadMathBridge();
+      cleanBlocks = bridge.sanitizeBlocksArray(cleanBlocks);
+    }
 
     const record = {
       id: editingId || `bdr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -551,10 +699,10 @@ export function mountBinderLibrary(hostEl) {
       title,
       body,
       ocr,
-      mathBlocks: sanitizeBlocksArray(pendingMathBlocks),
+      mathBlocks: cleanBlocks,
       favorite: existing ? Boolean(existing.favorite) : false,
-      hasImage: Boolean(pendingImageFlag || pendingImageData || ocr),
-      imageData: pendingImageData || existing?.imageData || "",
+      hasImage: Boolean(pendingImageData),
+      imageData: pendingImageData,
       updatedAt
     };
 
@@ -563,12 +711,18 @@ export function mountBinderLibrary(hostEl) {
       notes = await loadNotes();
       editingId = null;
       pendingImageFlag = false;
+      pendingImageData = "";
       pendingMathBlocks = [];
+      renderPhotoPreview();
+      clearDraft();
       editor.hidden = true;
       statusNote.textContent = "Tersimpan ke Binder.";
       render();
-    } catch {
-      statusNote.textContent = "Gagal menyimpan catatan ke penyimpanan lokal.";
+    } catch (err) {
+      statusNote.textContent =
+        err?.name === "QuotaExceededError"
+          ? "Penyimpanan perangkat penuh. Kurangi ukuran/jumlah foto."
+          : "Gagal menyimpan catatan ke penyimpanan lokal.";
     }
   });
 
@@ -623,7 +777,7 @@ export function mountBinderLibrary(hostEl) {
 
       const title = el("h4", "", item.title);
       const mathSummary = item.mathBlocks?.length
-        ? item.mathBlocks.map((b) => describeMathBlock(b)).join(" • ")
+        ? item.mathBlocks.map((b) => BLOCK_BADGE_LABELS[b.type] || "Visual").join(" • ")
         : "";
       const previewSource =
         item.body ||
@@ -631,17 +785,26 @@ export function mountBinderLibrary(hostEl) {
         mathSummary ||
         (item.imageData || item.hasImage ? "Lampiran foto catatan" : "");
       const preview = el("pre", "dzili-bdr-preview", previewSource.slice(0, 240));
+      preview.style.whiteSpace = "pre-wrap";
+      preview.style.wordBreak = "break-word";
 
-      let mathBadgeRow = null;
+      let metaBadgeRow = null;
+      const pills = [];
       if (item.mathBlocks?.length) {
-        mathBadgeRow = document.createElement("div");
-        mathBadgeRow.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;";
-        item.mathBlocks.forEach((b) => {
+        item.mathBlocks.forEach((b) => pills.push(BLOCK_BADGE_LABELS[b.type] || "Visual Matematika"));
+      }
+      if (item.body && item.ocr) {
+        pills.push("Ada OCR");
+      }
+      if (pills.length) {
+        metaBadgeRow = document.createElement("div");
+        metaBadgeRow.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;";
+        pills.forEach((text) => {
           const pill = document.createElement("span");
-          pill.textContent = describeMathBlock(b);
+          pill.textContent = text;
           pill.style.cssText =
             "font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#fff5f8;border:1px solid #f5c7d6;color:#ec3a68;";
-          mathBadgeRow.appendChild(pill);
+          metaBadgeRow.appendChild(pill);
         });
       }
 
@@ -686,7 +849,7 @@ export function mountBinderLibrary(hostEl) {
 
       actions.append(editBtn, jpgBtn, dlBtn, pdfBtn, delBtn);
       card.append(head, title);
-      if (mathBadgeRow) card.appendChild(mathBadgeRow);
+      if (metaBadgeRow) card.appendChild(metaBadgeRow);
       if (photoThumb) card.appendChild(photoThumb);
       card.append(preview, actions);
       listEl.appendChild(card);
