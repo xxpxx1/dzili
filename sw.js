@@ -1,4 +1,4 @@
-const CACHE_NAME = "dzili-v62";
+const CACHE_NAME = "dzili-v63";
 const ASSETS = [
   "./",
   "./index.html",
@@ -18,7 +18,7 @@ const ASSETS = [
   "./tugas-dzili.css",
   "./binder-library.js?v=57",
   "./binder-dzili.css",
-  "./fokus-produktivitas.js",
+  "./fokus-produktivitas.js?v=58",
   "./fokus-dzili.css",
   "./akademik-semester.js",
   "./akademik-dzili.css"
@@ -27,7 +27,15 @@ const ASSETS = [
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(
+        ASSETS.map((url) =>
+          fetch(new Request(url, { cache: "reload" })).then((res) => {
+            if (res && res.ok) return cache.put(new Request(url), res);
+          })
+        )
+      )
+    )
   );
 });
 
@@ -43,6 +51,42 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      new Promise((resolve) => {
+        let settled = false;
+        const done = (res) => {
+          if (!settled) {
+            settled = true;
+            resolve(res);
+          }
+        };
+        const timer = setTimeout(() => {
+          caches.match(event.request)
+            .then((c) => c || caches.match("./index.html"))
+            .then((cached) => { if (cached) done(cached); });
+        }, 1800);
+
+        fetch(event.request, { cache: "no-cache" })
+          .then((res) => {
+            clearTimeout(timer);
+            if (res && res.ok) {
+              const clone = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+            }
+            done(res);
+          })
+          .catch(() => {
+            clearTimeout(timer);
+            caches.match(event.request)
+              .then((c) => c || caches.match("./index.html"))
+              .then((cached) => done(cached || Response.error()));
+          });
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
