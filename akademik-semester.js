@@ -79,7 +79,12 @@ export function loadAcademicState() {
             course: cleanText(x.course, 100),
             kind: x.kind === "UAS" ? "UAS" : "UTS",
             date: validDate(x.date) ? x.date : todayISO(),
-            room: cleanText(String(x.room || ""), 60)
+            room: cleanText(String(x.room || ""), 60),
+            score: (x.score === "" || x.score === null || x.score === undefined)
+              ? null
+              : (Number.isFinite(Number(String(x.score).replace(",", ".")))
+                  ? Math.max(0, Math.min(100, Number(Number(String(x.score).replace(",", ".")).toFixed(2))))
+                  : null)
           }))
           .sort((a, b) => a.date.localeCompare(b.date))
       : [];
@@ -131,8 +136,53 @@ function el(tag, className = "", text = "") {
   return node;
 }
 
+function parseExamScore(raw) {
+  const s = String(raw ?? "").trim().replace(",", ".");
+  if (!s) return { ok: true, value: null };
+  if (!/^\d+(\.\d+)?$/.test(s)) {
+    return { ok: false, error: "Masukkan angka 0–100 (contoh: 82 atau 82,5)." };
+  }
+  const num = Number(s);
+  if (!Number.isFinite(num) || num < 0 || num > 100) {
+    return { ok: false, error: "Nilai harus di antara 0 sampai 100." };
+  }
+  return { ok: true, value: Number(num.toFixed(2)) };
+}
+
+function estimateGradeFromScore(score) {
+  if (score >= 85) return "A";
+  if (score >= 80) return "AB";
+  if (score >= 70) return "B";
+  if (score >= 65) return "BC";
+  if (score >= 55) return "C";
+  if (score >= 40) return "D";
+  return "E";
+}
+
+function injectAcademicScoreStyle() {
+  if (document.getElementById("dzili-acd-score-style")) return;
+  const st = document.createElement("style");
+  st.id = "dzili-acd-score-style";
+  st.textContent = [
+    ".dzili-acd-exam-item{display:grid;gap:6px;padding:10px;border-radius:12px;background:#fff8fb;border:1px solid #f4d3df}",
+    ".dzili-acd-exam-item>.dzili-acd-row{padding:0!important;border:0!important;background:transparent!important}",
+    ".dzili-acd-score-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}",
+    ".dzili-acd-score-lbl{font-size:12px;font-weight:700;color:#245f8f}",
+    ".dzili-acd-score-input{width:84px!important;flex:0 0 84px;padding:6px 8px!important;font-size:13px!important}",
+    ".dzili-acd-score-pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:#e1effa;color:#245f8f}",
+    ".dzili-acd-score-avg{margin:4px 0 0;font-size:12px;color:#245f8f;font-weight:600}",
+    ".dzili-acd-score-msg{margin:4px 0 0;font-size:12px;color:#5c3246;min-height:16px}",
+    ".dzili-acd-score-msg.is-err{color:#b91c1c;font-weight:600}",
+    ".dzili-acd-score-msg.is-ok{color:#047857;font-weight:600}"
+  ].join("\n");
+  document.head.appendChild(st);
+}
+
 export function mountAcademicSemester(hostEl) {
   if (!hostEl) return null;
+  injectAcademicScoreStyle();
+  let examFeedbackText = "";
+  let examFeedbackTone = "";
   const state = loadAcademicState();
 
   hostEl.textContent = "";
@@ -165,7 +215,7 @@ export function mountAcademicSemester(hostEl) {
 
   const examCard = el("div", "dzili-acd-card");
   const examHead = el("div", "dzili-acd-head");
-  examHead.appendChild(el("h4", "", "Hitung Mundur Ujian"));
+  examHead.appendChild(el("h4", "", "Jadwal & Nilai Ujian (UTS / UAS)"));
   const toggleExamBtn = el("button", "dzili-btn-mini", "+ Jadwal Ujian");
   toggleExamBtn.type = "button";
   examHead.appendChild(toggleExamBtn);
@@ -189,7 +239,11 @@ export function mountAcademicSemester(hostEl) {
   const exSave = el("button", "dzili-btn-primary", "Simpan");
   exSave.type = "submit";
 
-  examForm.append(exCourse, exKind, exDate, exRoom, exSave);
+  const exScore = el("input", "dzili-input");
+  exScore.type = "text";
+  exScore.inputMode = "decimal";
+  exScore.placeholder = "Nilai UTS/UAS (opsional, 0–100)";
+  examForm.append(exCourse, exKind, exDate, exRoom, exScore, exSave);
   toggleExamBtn.addEventListener("click", () => {
     examForm.hidden = !examForm.hidden;
     if (!examForm.hidden) exCourse.focus();
@@ -199,23 +253,42 @@ export function mountAcademicSemester(hostEl) {
     e.preventDefault();
     const course = cleanText(exCourse.value, 100);
     if (!course) return;
+    const parsed = parseExamScore(exScore.value);
+    if (!parsed.ok) {
+      examFeedbackText = parsed.error;
+      examFeedbackTone = "err";
+      render();
+      exScore.focus();
+      return;
+    }
+    const kind = exKind.value === "UAS" ? "UAS" : "UTS";
     state.exams.push({
       id: `ex_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       course,
-      kind: exKind.value === "UAS" ? "UAS" : "UTS",
+      kind,
       date: validDate(exDate.value) ? exDate.value : todayISO(),
-      room: cleanText(exRoom.value, 60)
+      room: cleanText(exRoom.value, 60),
+      score: parsed.value
     });
     state.exams.sort((a, b) => a.date.localeCompare(b.date));
     saveAcademicState(state);
     exCourse.value = "";
     exRoom.value = "";
+    exScore.value = "";
     examForm.hidden = true;
+    examFeedbackText = parsed.value !== null
+      ? `Jadwal & nilai ${kind} (${parsed.value}) tersimpan.`
+      : `Jadwal ${kind} tersimpan. Nilai bisa diisi kapan saja di bawah.`;
+    examFeedbackTone = "ok";
     render();
   });
 
   const examList = el("div", "dzili-acd-list");
-  examCard.append(examHead, examForm, examList);
+  const examAvg = el("p", "dzili-acd-score-avg");
+  examAvg.hidden = true;
+  const examFeedback = el("p", "dzili-acd-score-msg");
+  examFeedback.setAttribute("aria-live", "polite");
+  examCard.append(examHead, examAvg, examForm, examFeedback, examList);
 
   const simCard = el("div", "dzili-acd-card");
   const simHead = el("div", "dzili-acd-head");
@@ -267,7 +340,8 @@ export function mountAcademicSemester(hostEl) {
   });
 
   const courseList = el("div", "dzili-acd-list");
-  simCard.append(simHead, courseForm, courseList);
+  const simScoreHint = el("p", "dzili-empty-note", "Untuk simulasi IPS pilih huruf mutu (A–E). Nilai angka UTS/UAS (0–100) diisi di bagian Jadwal & Nilai Ujian di atas.");
+  simCard.append(simHead, simScoreHint, courseForm, courseList);
 
   const histCard = el("div", "dzili-acd-card");
   const histHead = el("div", "dzili-acd-head");
@@ -312,23 +386,97 @@ export function mountAcademicSemester(hostEl) {
       el("span", "", totalSks > 0 ? (gap >= 0 ? `+${gap.toFixed(2)} di atas target` : `${gap.toFixed(2)} dari target`) : "Tambah matkul")
     );
 
+    examFeedback.textContent = examFeedbackText;
+    examFeedback.className = "dzili-acd-score-msg" + (examFeedbackTone === "err" ? " is-err" : examFeedbackTone === "ok" ? " is-ok" : "");
+
+    const utsScores = state.exams.filter((x) => x.kind === "UTS" && typeof x.score === "number").map((x) => x.score);
+    const uasScores = state.exams.filter((x) => x.kind === "UAS" && typeof x.score === "number").map((x) => x.score);
+    const avgParts = [];
+    if (utsScores.length) {
+      const a = utsScores.reduce((acc, v) => acc + v, 0) / utsScores.length;
+      avgParts.push(`Rata-rata UTS: ${a.toFixed(1)} (${utsScores.length})`);
+    }
+    if (uasScores.length) {
+      const a = uasScores.reduce((acc, v) => acc + v, 0) / uasScores.length;
+      avgParts.push(`Rata-rata UAS: ${a.toFixed(1)} (${uasScores.length})`);
+    }
+    examAvg.textContent = avgParts.join(" • ");
+    examAvg.hidden = avgParts.length === 0;
+
     examList.textContent = "";
     if (!state.exams.length) {
-      examList.append(el("strong", "dzili-empty-title", "Belum Ada Jadwal Ujian"), el("p", "dzili-empty-note", "Tambahkan jadwal UTS/UAS agar hitung mundurnya aktif."));
+      examList.append(
+        el("strong", "dzili-empty-title", "Belum Ada Jadwal Ujian"),
+        el("p", "dzili-empty-note", "Tekan + Jadwal Ujian untuk menambahkan jadwal serta nilai UTS/UAS (0–100).")
+      );
     } else {
       state.exams.forEach((ex) => {
+        const wrap = el("div", "dzili-acd-exam-item");
         const row = el("div", "dzili-acd-row");
         const info = el("div", "");
-        info.append(el("strong", "", `${ex.kind}: ${ex.course}`), el("small", "", `${examCountdownLabel(ex.date)}${ex.room ? ` • ${ex.room}` : ""}`));
+        info.append(
+          el("strong", "", `${ex.kind}: ${ex.course}`),
+          el("small", "", `${examCountdownLabel(ex.date)}${ex.room ? ` • ${ex.room}` : ""}`)
+        );
         const del = el("button", "dzili-btn-mini", "Hapus");
         del.type = "button";
         del.addEventListener("click", () => {
           state.exams = state.exams.filter((item) => item.id !== ex.id);
           saveAcademicState(state);
+          examFeedbackText = `Data ${ex.kind} ${ex.course} dihapus.`;
+          examFeedbackTone = "";
           render();
         });
         row.append(info, del);
-        examList.appendChild(row);
+
+        const scoreRow = el("div", "dzili-acd-score-row");
+        const scoreLbl = el("span", "dzili-acd-score-lbl", `Nilai ${ex.kind}:`);
+        const scoreInput = el("input", "dzili-input dzili-acd-score-input");
+        scoreInput.type = "text";
+        scoreInput.inputMode = "decimal";
+        scoreInput.placeholder = "0–100";
+        scoreInput.setAttribute("aria-label", `Nilai ${ex.kind} ${ex.course}`);
+        scoreInput.value = typeof ex.score === "number" ? String(ex.score) : "";
+
+        const saveScoreBtn = el("button", "dzili-btn-mini", "Simpan");
+        saveScoreBtn.type = "button";
+
+        const commitScore = () => {
+          const parsed = parseExamScore(scoreInput.value);
+          if (!parsed.ok) {
+            examFeedbackText = parsed.error;
+            examFeedbackTone = "err";
+            examFeedback.textContent = examFeedbackText;
+            examFeedback.className = "dzili-acd-score-msg is-err";
+            scoreInput.focus();
+            return;
+          }
+          ex.score = parsed.value;
+          saveAcademicState(state);
+          examFeedbackText = parsed.value !== null
+            ? `Nilai ${ex.kind} ${ex.course} tersimpan: ${parsed.value}.`
+            : `Nilai ${ex.kind} ${ex.course} dikosongkan.`;
+          examFeedbackTone = "ok";
+          render();
+        };
+
+        saveScoreBtn.addEventListener("click", commitScore);
+        scoreInput.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            commitScore();
+          }
+        });
+
+        scoreRow.append(scoreLbl, scoreInput, saveScoreBtn);
+        if (typeof ex.score === "number") {
+          scoreRow.appendChild(
+            el("span", "dzili-acd-score-pill", `Est. ${estimateGradeFromScore(ex.score)}`)
+          );
+        }
+
+        wrap.append(row, scoreRow);
+        examList.appendChild(wrap);
       });
     }
 

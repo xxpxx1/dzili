@@ -2,7 +2,6 @@ import { mountScheduleDashboard } from "./jadwal-dashboard.js";
 import { mountTaskProductivity } from "./tugas-produktivitas.js?v=57";
 import { mountBinderLibrary } from "./binder-library.js?v=57";
 import { mountFocusProductivity } from "./fokus-produktivitas.js?v=58";
-import { mountAcademicSemester } from "./akademik-semester.js";
 import { createScientificCalculatorModal } from "./kalkulator-ilmiah.js";
 import { createSettingsModal, loadDziliPrefs } from "./pengaturan-dzili.js?v=57";
 
@@ -14,20 +13,110 @@ function mountSantaiLazy(panel) {
   return { refresh() { if (inner && typeof inner.refresh === "function") inner.refresh(); } };
 }
 
-if (!document.getElementById("dzili-nav6-style")) {
-  const navFit = document.createElement("style");
-  navFit.id = "dzili-nav6-style";
-  navFit.textContent = ".dzili-shell .dzili-bottom-nav{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;column-gap:0!important}.dzili-shell .dzili-bottom-nav .dzili-nav-btn{font-size:clamp(10px,2.9vw,12.5px)!important;padding-left:1px!important;padding-right:1px!important;min-width:0!important;white-space:nowrap!important;letter-spacing:0!important}";
-  document.head.appendChild(navFit);
+function mountJadwalWithAkademik(panel) {
+  panel.style.gap = "10px";
+
+  const subBar = make("div", "dzili-subtabs");
+  subBar.setAttribute("role", "tablist");
+  subBar.setAttribute("aria-label", "Pilihan Jadwal dan Akademik");
+
+  const btnJadwal = make("button", "dzili-subtab-btn is-active", "Jadwal");
+  btnJadwal.type = "button";
+  btnJadwal.setAttribute("role", "tab");
+  btnJadwal.setAttribute("aria-selected", "true");
+
+  const btnAkad = make("button", "dzili-subtab-btn", "Akademik");
+  btnAkad.type = "button";
+  btnAkad.setAttribute("role", "tab");
+  btnAkad.setAttribute("aria-selected", "false");
+
+  subBar.append(btnJadwal, btnAkad);
+
+  const jadwalWrap = make("div", "dzili-subpanel");
+  const akadWrap = make("div", "dzili-subpanel");
+  akadWrap.hidden = true;
+  akadWrap.style.display = "none";
+
+  panel.append(subBar, jadwalWrap, akadWrap);
+
+  const jadwalInst = mountScheduleDashboard(jadwalWrap);
+  let akadInst = null;
+  let akadLoading = null;
+  let activeSub = "jadwal";
+
+  function ensureAkademik() {
+    if (akadInst || akadLoading) return akadLoading;
+    akadWrap.textContent = "Memuat Akademik...";
+    akadLoading = import("./akademik-semester.js?v=64")
+      .then((m) => {
+        akadWrap.textContent = "";
+        akadInst = m.mountAcademicSemester(akadWrap);
+        return akadInst;
+      })
+      .catch(() => {
+        akadLoading = null;
+        akadWrap.textContent = "Bagian Akademik gagal dimuat. Coba muat ulang halaman.";
+      });
+    return akadLoading;
+  }
+
+  function setSubTab(sub) {
+    activeSub = sub === "akademik" ? "akademik" : "jadwal";
+    const isAkad = activeSub === "akademik";
+
+    btnJadwal.classList.toggle("is-active", !isAkad);
+    btnJadwal.setAttribute("aria-selected", String(!isAkad));
+    btnAkad.classList.toggle("is-active", isAkad);
+    btnAkad.setAttribute("aria-selected", String(isAkad));
+
+    jadwalWrap.hidden = isAkad;
+    jadwalWrap.style.display = isAkad ? "none" : "grid";
+    akadWrap.hidden = !isAkad;
+    akadWrap.style.display = isAkad ? "grid" : "none";
+
+    if (isAkad) {
+      if (akadInst && typeof akadInst.refresh === "function") akadInst.refresh();
+      else ensureAkademik();
+    } else if (jadwalInst && typeof jadwalInst.refresh === "function") {
+      jadwalInst.refresh();
+    }
+  }
+
+  btnJadwal.addEventListener("click", () => setSubTab("jadwal"));
+  btnAkad.addEventListener("click", () => setSubTab("akademik"));
+
+  return {
+    setSubTab,
+    refresh() {
+      if (activeSub === "akademik") {
+        if (akadInst && typeof akadInst.refresh === "function") akadInst.refresh();
+      } else if (jadwalInst && typeof jadwalInst.refresh === "function") {
+        jadwalInst.refresh();
+      }
+    }
+  };
 }
 
+if (!document.getElementById("dzili-nav5-style")) {
+  const navFit = document.createElement("style");
+  navFit.id = "dzili-nav5-style";
+  navFit.textContent = [
+    ".dzili-shell .dzili-bottom-nav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;column-gap:0!important}",
+    ".dzili-shell .dzili-bottom-nav .dzili-nav-btn{font-size:clamp(10.5px,3.1vw,12.5px)!important;padding-left:2px!important;padding-right:2px!important;min-width:0!important;white-space:nowrap!important;letter-spacing:0!important}",
+    ".dzili-subtabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px;border-radius:14px;background:#fff;border:1px solid rgba(221,49,99,.16)}",
+    ".dzili-subtab-btn{border:0;border-radius:10px;padding:9px 10px;font:inherit;font-size:13px;font-weight:700;background:transparent;color:#7a4960;cursor:pointer;transition:background .2s ease,color .2s ease}",
+    ".dzili-subtab-btn.is-active{background:#ffe2eb;color:#c81e53}",
+    '.dzili-subtab-btn[aria-selected="true"]:last-child{background:#e1effa;color:#245f8f}',
+    ".dzili-subpanel{display:grid;gap:12px;min-width:0}"
+  ].join("\n");
+  document.head.appendChild(navFit);
+}
 const TABS = [
-  { id: "jadwal", label: "Jadwal", mount: mountScheduleDashboard },
+  { id: "jadwal", label: "Jadwal", mount: mountJadwalWithAkademik },
   { id: "tugas", label: "Tugas", mount: mountTaskProductivity },
   { id: "binder", label: "Binder", mount: mountBinderLibrary },
   { id: "fokus", label: "Fokus", mount: mountFocusProductivity },
-  { id: "santai", label: "Santai", mount: mountSantaiLazy },
-  { id: "akademik", label: "Akademik", mount: mountAcademicSemester }
+  { id: "santai", label: "Santai", mount: mountSantaiLazy }
 ];
 
 function make(tag, className = "", text = "") {
@@ -247,7 +336,9 @@ export function mountDziliWorkspace(rootEl, options = {}) {
   }, true);
 
   function switchTab(tabId) {
-    const target = TABS.find((t) => t.id === tabId) || TABS[0];
+    const wantAkademik = tabId === "akademik";
+    const resolvedId = wantAkademik ? "jadwal" : tabId;
+    const target = TABS.find((t) => t.id === resolvedId) || TABS[0];
     TABS.forEach((t) => {
       const isTarget = t.id === target.id;
       const panel = panels[t.id];
@@ -273,6 +364,9 @@ export function mountDziliWorkspace(rootEl, options = {}) {
     rootEl.dataset.tab = target.id;
     document.body.dataset.dzTab = target.id;
     banner.classList.remove("is-open");
+    if (wantAkademik && mounted.jadwal && typeof mounted.jadwal.setSubTab === "function") {
+      mounted.jadwal.setSubTab("akademik");
+    }
     placeNavPill(true);
     window.scrollTo({ top: 0, behavior: "instant" });
   }

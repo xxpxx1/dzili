@@ -491,9 +491,9 @@ body.dzili-body {
   cursor: pointer;
 }
 
-/* dzili-nav6: navigasi bawah 6 tab */
-nav.dzili-bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:2px!important;padding:5px!important}
-nav.dzili-bottom-nav button.dzili-nav-btn{font-size:clamp(10px,2.95vw,12px)!important;padding:8px 1px!important;min-width:0!important;letter-spacing:0!important;white-space:nowrap!important}
+/* dzili-nav5: navigasi bawah 5 tab */
+nav.dzili-bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:2px!important;padding:5px!important}
+nav.dzili-bottom-nav button.dzili-nav-btn{font-size:clamp(10.5px,3.1vw,12.5px)!important;padding:8px 1px!important;min-width:0!important;letter-spacing:0!important;white-space:nowrap!important}
 
 /* dzili-hierarki: banner lembut, aksen per tab, ikon navigasi */
 .dzili-shell{--tab-accent:#ec3a68;--tab-soft:#ffe2eb;--tab-ink:#d42656}
